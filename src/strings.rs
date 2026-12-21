@@ -76,6 +76,21 @@ pub struct Strings {
     pub remove_row: SharedString,
     /// A [`crate::agent::RunCost`]'s tooltip: the tokens read, then the tokens written.
     pub tokens_in_out: SharedString,
+    /// Labels for a [`crate::agent::RunCost`]'s wall-clock timing breakdown: model wait, tools,
+    /// and other host work.
+    pub timing_breakdown: [SharedString; 3],
+    /// Heading of a [`crate::agent::RunReport`].
+    pub production_report: SharedString,
+    /// Tag for an unmet request inside a [`crate::agent::RunReport`].
+    pub unmet_request: SharedString,
+    /// Tag for a substitution or approximation inside a [`crate::agent::RunReport`].
+    pub substitution: SharedString,
+    /// Prefix for retried tool failures inside a [`crate::agent::RunReport`].
+    pub failed_tools: SharedString,
+    /// Tooltip for bypassing an enabled [`crate::ChainSlot`].
+    pub bypass: SharedString,
+    /// Tooltip for re-enabling a bypassed [`crate::ChainSlot`].
+    pub enable: SharedString,
     /// A task's states: queued, working, done, failed, cancelled.
     pub task_states: [SharedString; 5],
     /// The agent's states: ready, working, needs approval, done, stopped.
@@ -243,6 +258,13 @@ impl Strings {
             add: "Add".into(),
             remove_row: "Remove".into(),
             tokens_in_out: "{} tokens in · {} out".into(),
+            timing_breakdown: ["Model".into(), "Tools".into(), "Other".into()],
+            production_report: "Production report".into(),
+            unmet_request: "Unmet".into(),
+            substitution: "Substitution".into(),
+            failed_tools: "Tool retries".into(),
+            bypass: "Bypass".into(),
+            enable: "Enable".into(),
             task_states: [
                 "Queued".into(),
                 "Working".into(),
@@ -377,6 +399,13 @@ impl Strings {
             add: "追加".into(),
             remove_row: "取り除く".into(),
             tokens_in_out: "入力 {} トークン · 出力 {}".into(),
+            timing_breakdown: ["モデル".into(), "ツール".into(), "その他".into()],
+            production_report: "制作レポート".into(),
+            unmet_request: "未達".into(),
+            substitution: "代替".into(),
+            failed_tools: "失敗したツール".into(),
+            bypass: "バイパス".into(),
+            enable: "有効にする".into(),
             task_states: [
                 "待機中".into(),
                 "処理中".into(),

@@ -3468,24 +3468,201 @@ export function spectrogram(canvas, { rows = 96, columns = 180 } = {}) {
 }
 
 /// What a run cost, as `agent::RunCost` is in gpui: `runCost({ elapsed, running, input, output,
-/// labels })` makes `<span class="at-run-cost">1:24 · 14k tok</span>` with the split of tokens in
-/// its tooltip. `elapsed` is in seconds. Returns the element; `element.update({ elapsed,
-/// running, input, output })` moves it on.
-export function runCost({ elapsed = 0, running = false, input, output, labels = {} } = {}) {
+/// breakdown, tools, labels })` makes `<span class="at-run-cost">1:24 · 14k tok</span>` with the
+/// split of tokens and top tool timings in its tooltip, and an optional model/tools/other line.
+/// `elapsed` and breakdown/tool durations are in seconds. Returns the element; `element.update(..)`
+/// moves it on.
+export function runCost({ elapsed = 0, running = false, input, output, breakdown, tools = [], labels = {} } = {}) {
   const root = element("span", "at-run-cost");
+  const head = element("span", "at-run-cost__head");
+  const split = element("span", "at-run-cost__breakdown");
+  root.append(head);
   const exact = (count) => count.toLocaleString("en-US");
+  const fmtTiming = (sec) => (sec < 1 ? `${Math.round(sec * 1000)}ms` : sec < 60 ? `${sec.toFixed(1)}s` : formatElapsed(sec));
   root.update = (next = {}) => {
-    ({ elapsed = elapsed, running = running, input = input, output = output } = next);
+    ({ elapsed = elapsed, running = running, input = input, output = output, breakdown = breakdown, tools = tools } = next);
     let text = formatElapsed(elapsed);
     if (input != null && output != null) {
       text += ` · ${formatCount(input + output)} tok`;
-      root.dataset.tooltip = (labels.tokensInOut || "{} tokens in · {} out").replace("{}", exact(input)).replace("{}", exact(output));
     }
-    root.textContent = text;
+    const tips = [];
+    if (input != null && output != null) {
+      tips.push((labels.tokensInOut || "{} tokens in · {} out").replace("{}", exact(input)).replace("{}", exact(output)));
+    }
+    const sorted = [...(tools || [])].sort((a, b) => (b.elapsed || 0) - (a.elapsed || 0));
+    for (const entry of sorted.slice(0, 6)) {
+      tips.push(`${entry.name} ×${entry.calls ?? 1} · ${fmtTiming(entry.elapsed || 0)}`);
+    }
+    if (tips.length) root.dataset.tooltip = tips.join("\n");
+    else delete root.dataset.tooltip;
+    head.textContent = text;
+    if (breakdown) {
+      const m = breakdown.model || 0;
+      const t = breakdown.tools || 0;
+      const o = breakdown.other ?? Math.max(0, (breakdown.total ?? elapsed) - m - t);
+      const total = m + t + o;
+      if (total > 0) {
+        const names = labels.timingBreakdown || ["Model", "Tools", "Other"];
+        const parts = [m, t, o].map((d, i) => `${names[i]} ${fmtTiming(d)} (${Math.round((d * 100) / total)}%)`);
+        split.textContent = parts.join(" · ");
+        if (!split.parentNode) root.append(split);
+      } else if (split.parentNode) {
+        split.remove();
+      }
+    } else if (split.parentNode) {
+      split.remove();
+    }
     root.toggleAttribute("data-running", running);
   };
   root.update();
   return root;
+}
+
+/// Structured production report for a generated card, as `agent::RunReport` is in gpui:
+/// `runReport({ title, issues, failedTools, labels })` where each issue is
+/// `{ kind: "unmet" | "substituted", requested, actual, reason }` and each failed tool is
+/// `{ name, count }`. Returns an element (empty when there is nothing to report).
+export function runReport({ title, issues = [], failedTools = [], labels = {} } = {}) {
+  const root = element("div", "at-run-report");
+  const failures = failedTools.filter((t) => (t.count || 0) > 0);
+  if (!issues.length && !failures.length) {
+    root.hidden = true;
+    return root;
+  }
+  const hasUnmet = issues.some((issue) => issue.kind === "unmet");
+  root.toggleAttribute("data-unmet", hasUnmet);
+  const head = element("div", "at-run-report__head");
+  head.append(icon(hasUnmet ? "alert" : "info"), title || labels.productionReport || "Production report");
+  root.append(head);
+  if (issues.length) {
+    const list = element("div", "at-run-report__issues");
+    for (const issue of issues) {
+      const unmet = issue.kind === "unmet";
+      const row = element("div", "at-run-report__issue");
+      row.dataset.kind = unmet ? "unmet" : "substituted";
+      const tag = unmet ? labels.unmet || "Unmet" : labels.substitution || "Substitution";
+      row.append(icon(unmet ? "alert" : "info"), `${tag} · ${issue.requested} → ${issue.actual} (${issue.reason})`);
+      list.append(row);
+    }
+    root.append(list);
+  }
+  if (failures.length) {
+    const summary = failures.map((t) => `${t.name} ×${t.count}`).join(", ");
+    root.append(element("div", "at-run-report__failed", `${labels.failedTools || "Tool retries"} · ${summary}`));
+  }
+  return root;
+}
+
+/// Computes the signed index delta to move `held` onto `over` (or the end when `over == null`),
+/// matching `atelier::reorder_delta`.
+export function reorderDelta(chain, held, over) {
+  const from = chain.indexOf(held);
+  if (from < 0) return null;
+  const to = over == null ? chain.length - 1 : chain.indexOf(over);
+  if (to < 0 || to === from) return null;
+  return to - from;
+}
+
+/// Ordered processing slots with per-slot bypass, drag-and-drop reorder and inline disclosure,
+/// as `ChainList` / `ChainSlot` are in gpui.
+export function chainList(root, { slots = [], addLabel, empty, onToggleOpen, onToggleEnabled, onReorder, onAdd, labels = {} } = {}) {
+  root.classList.add("at-chain");
+  let dragged = null;
+  const render = (next = {}) => {
+    ({ slots = slots, addLabel = addLabel, empty = empty } = next);
+    const nodes = [];
+    const indices = slots.map((_, i) => i);
+    slots.forEach((slot, index) => {
+      const card = element("div", "at-chain__slot");
+      card.toggleAttribute("data-open", Boolean(slot.open));
+      card.toggleAttribute("data-bypassed", slot.enabled === false);
+      if (onReorder) {
+        card.draggable = true;
+        card.addEventListener("dragstart", (event) => {
+          dragged = index;
+          event.dataTransfer?.setData("text/plain", String(index));
+        });
+        card.addEventListener("dragover", (event) => {
+          if (dragged == null || dragged === index) return;
+          event.preventDefault();
+          card.setAttribute("data-drop-over", "");
+        });
+        card.addEventListener("dragleave", () => card.removeAttribute("data-drop-over"));
+        card.addEventListener("drop", (event) => {
+          event.preventDefault();
+          card.removeAttribute("data-drop-over");
+          if (dragged == null) return;
+          const delta = reorderDelta(indices, dragged, index);
+          const from = dragged;
+          dragged = null;
+          if (delta != null) {
+            onReorder(from, delta);
+            root.dispatchEvent(new CustomEvent("atelier:chain-reorder", { bubbles: true, detail: { from, delta } }));
+          }
+        });
+        card.addEventListener("dragend", () => (dragged = null));
+      }
+      const header = element("div", "at-chain__header");
+      if (onToggleEnabled) {
+        const bypass = element("button", "at-chain__bypass");
+        bypass.type = "button";
+        bypass.dataset.tooltip = slot.enabled === false ? labels.enable || "Enable" : labels.bypass || "Bypass";
+        bypass.append(element("span", "at-chain__bypass-dot"));
+        bypass.addEventListener("click", (event) => {
+          event.stopPropagation();
+          onToggleEnabled(index, slot.enabled === false);
+        });
+        header.append(bypass);
+      }
+      const toggle = element("button", "at-chain__toggle");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", String(Boolean(slot.open)));
+      toggle.append(icon("chevron-right"), element("span", "at-chain__name", slot.label));
+      toggle.addEventListener("click", () => onToggleOpen?.(index, !slot.open));
+      header.append(toggle);
+      if (slot.actions) header.append(...slot.actions);
+      card.append(header);
+      if (slot.open && slot.body) {
+        const body = element("div", "at-chain__body");
+        body.append(typeof slot.body === "string" ? document.createTextNode(slot.body) : slot.body);
+        card.append(body);
+      }
+      nodes.push(card);
+    });
+    if (!slots.length && empty) nodes.push(element("p", "at-chain__empty", empty));
+    if (onAdd) {
+      const addWrap = element("div", "at-chain__add");
+      const btn = element("button", "at-button at-button--ghost at-button--sm at-button--full");
+      btn.type = "button";
+      btn.append(icon("plus"), addLabel || labels.add || "Add");
+      btn.addEventListener("click", () => onAdd());
+      addWrap.append(btn);
+      if (onReorder) {
+        addWrap.addEventListener("dragover", (event) => {
+          if (dragged == null) return;
+          event.preventDefault();
+          addWrap.setAttribute("data-drop-over", "");
+        });
+        addWrap.addEventListener("dragleave", () => addWrap.removeAttribute("data-drop-over"));
+        addWrap.addEventListener("drop", (event) => {
+          event.preventDefault();
+          addWrap.removeAttribute("data-drop-over");
+          if (dragged == null) return;
+          const delta = reorderDelta(indices, dragged, null);
+          const from = dragged;
+          dragged = null;
+          if (delta != null) {
+            onReorder(from, delta);
+            root.dispatchEvent(new CustomEvent("atelier:chain-reorder", { bubbles: true, detail: { from, delta } }));
+          }
+        });
+      }
+      nodes.push(addWrap);
+    }
+    root.replaceChildren(...nodes);
+  };
+  render();
+  return { update: render };
 }
 
 /// A compact status-bar pill for a live external connection (such as an MCP client), as

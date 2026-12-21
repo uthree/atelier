@@ -14,6 +14,36 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: processing chains, run breakdowns, production reports and CLI icons
+
+### Added
+
+- `ChainList`, `ChainSlot` and `reorder_delta`: an ordered stack of processing slots (audio
+  effects, performance transforms, filter layers) with per-slot bypass, drag-and-drop
+  reordering, inline parameter disclosure and an optional trailing add slot.
+- `agent::TimingBreakdown`, `agent::ToolTiming` and `agent::format_timing`: extend
+  `agent::RunCost` with `.breakdown(..)` (model / tools / other shares) and
+  `.tool_timings(..)` (top tool durations sorted longest-first in the tooltip).
+- `agent::RunReport`, `agent::RunIssue`, `agent::RunIssueKind` and
+  `agent::format_failed_tools`: structured production reports on generated cards listing
+  substitutions, unmet requests and retried tool failures.
+- `IconName::Terminal`, `IconName::ExternalLink` and `IconName::Plug`.
+- `Strings::{timing_breakdown, production_report, unmet_request, substitution, failed_tools,
+  bypass, enable}` in English and Japanese.
+
+### Workarounds you can delete
+
+- Custom chain-slot reordering and inline disclosure wrappers (Auris: `ui/inspector.rs`'s
+  `reorder_delta` and inline slot cards).
+- Hand-built candidate timing breakdown rows and production-report issue blocks (Auris:
+  `ui/song_workshop.rs`'s timing breakdown and `song-production-report-*`).
+
+### Web
+
+- `chainList()`, `reorderDelta()`, `.at-chain`, `.at-chain__slot[data-open][data-bypassed]`.
+- `runCost({ breakdown, tools })`, `runReport({ title, issues, failedTools })`, `.at-run-report`.
+- `terminal`, `external-link` and `plug` icons in `web/atelier/generated/icons.js`.
+
 ## Unreleased: scrolling dialogs, mono fonts, live indicators and isolated Antigravity profiles
 
 ### Added

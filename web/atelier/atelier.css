@@ -3851,6 +3851,210 @@ button.at-mode-chip .at-mode-chip__close {
   display: inline-flex;
 }
 
+/* ChainList / ChainSlot: ordered processing slots with bypass, drag reorder and inline body. */
+.at-chain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--at-space-xs);
+  min-width: 0;
+}
+
+.at-chain__slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--at-radius-sm);
+  background: var(--at-elevated);
+  border: 1px solid var(--at-border);
+}
+
+.at-chain__slot[data-open] {
+  background: var(--at-sunken);
+  border-color: var(--at-accent);
+}
+
+.at-chain__slot[data-bypassed] {
+  opacity: 0.72;
+}
+
+.at-chain__slot[data-drop-over],
+.at-chain__add[data-drop-over] {
+  border-color: var(--at-accent);
+  background: var(--at-accent-wash);
+}
+
+.at-chain__header {
+  display: flex;
+  align-items: center;
+  gap: var(--at-space-xxs);
+  min-width: 0;
+  padding: var(--at-space-xxs) var(--at-space-xs);
+}
+
+.at-chain__bypass {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--at-radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+
+.at-chain__bypass:hover {
+  background: var(--at-hover);
+}
+
+.at-chain__bypass-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--at-accent);
+}
+
+.at-chain__slot[data-bypassed] .at-chain__bypass-dot {
+  background: var(--at-text-disabled);
+}
+
+.at-chain__toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--at-space-xs);
+  height: var(--at-control-sm);
+  padding: 0 var(--at-space-xs);
+  border: 0;
+  border-radius: var(--at-radius-xs);
+  background: transparent;
+  color: var(--at-text);
+  font: inherit;
+  font-size: var(--at-size-sm);
+  font-weight: var(--at-label-weight);
+  text-align: left;
+  cursor: pointer;
+}
+
+.at-chain__toggle:hover {
+  background: var(--at-hover);
+}
+
+.at-chain__slot[data-bypassed] .at-chain__toggle {
+  color: var(--at-text-faint);
+}
+
+.at-chain__toggle .at-icon {
+  width: 11px;
+  height: 11px;
+  color: var(--at-text-muted);
+  transition: transform var(--at-motion-fast) ease;
+}
+
+.at-chain__slot[data-open] .at-chain__toggle .at-icon {
+  transform: rotate(90deg);
+}
+
+.at-chain__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.at-chain__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--at-space-sm);
+  padding: var(--at-space-xs) var(--at-space-sm) var(--at-space-sm);
+  border-top: 1px solid var(--at-separator);
+}
+
+.at-chain__add {
+  display: flex;
+  border-radius: var(--at-radius-sm);
+  border: 1px dashed var(--at-border);
+}
+
+.at-chain__empty {
+  margin: 0;
+  color: var(--at-text-muted);
+  font-size: var(--at-size-sm);
+}
+
+/* agent::RunCost timing breakdown */
+.at-run-cost {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--at-space-xxs);
+}
+
+.at-run-cost__breakdown {
+  color: var(--at-text-faint);
+  font-size: var(--at-size-xs);
+}
+
+/* agent::RunReport: substitutions, unmet requests and failed tool counts on a generated card. */
+.at-run-report {
+  display: flex;
+  flex-direction: column;
+  gap: var(--at-space-xs);
+  padding: var(--at-space-sm);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-warning-wash);
+  border: 1px solid color-mix(in srgb, var(--at-warning) 28%, transparent);
+  font-size: var(--at-size-xs);
+}
+
+.at-run-report[data-unmet] {
+  background: var(--at-danger-wash);
+  border-color: color-mix(in srgb, var(--at-danger) 28%, transparent);
+}
+
+.at-run-report__head {
+  display: flex;
+  align-items: center;
+  gap: var(--at-space-xs);
+  font-weight: var(--at-label-weight);
+  color: var(--at-text);
+}
+
+.at-run-report[data-unmet] .at-run-report__head {
+  color: var(--at-danger);
+}
+
+.at-run-report__head .at-icon,
+.at-run-report__issue .at-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.at-run-report__issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--at-space-xxs);
+}
+
+.at-run-report__issue {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--at-space-xs);
+  color: var(--at-text-muted);
+}
+
+.at-run-report__issue[data-kind="unmet"] {
+  color: var(--at-danger);
+}
+
+.at-run-report__failed {
+  color: var(--at-text-muted);
+}
+
 /* AddableGroup: only the rows in use, and an Add menu for the rest. */
 .at-addable {
   display: flex;

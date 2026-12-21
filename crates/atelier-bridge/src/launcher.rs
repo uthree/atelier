@@ -1,12 +1,15 @@
 //! Launch external coding agents (desktop GUI apps or terminal CLIs) bound to a live bridge.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::mcp_setup::{
-    ExternalAgentApp, ToolSafetyCatalog, claude_code_allowed_tools, codex_approval_config_args,
-    find_on_path, user_home_dir,
+    ExternalAgentApp, McpRegistration, McpServerSpec, ToolSafetyCatalog, claude_code_allowed_tools,
+    codex_approval_config_args, default_antigravity_cli_settings_path, ensure_mcp_registered,
+    ensure_opencode_permissions_at, find_on_path, resolve_server_name_for, user_home_dir,
+    write_antigravity_session_settings,
 };
 use crate::wire::write_atomic_file;
 
@@ -49,7 +52,75 @@ impl ReasoningEffort {
     }
 }
 
-/// Optional user-configured CLI executable path overrides.
+/// Data-driven map of optional user-configured CLI executable path overrides keyed by
+/// [`ExternalAgentApp::cli_path_key`] (such as `"codex"`, `"claude"`, `"antigravity"`,
+/// `"opencode"`, `"t3"`).
+///
+/// Storing overrides in a map instead of fixed struct fields means adding a new agent in
+/// `atelier-bridge` automatically gains path-override support with no schema changes in callers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct CliPaths {
+    paths: BTreeMap<String, String>,
+}
+
+impl CliPaths {
+    /// An empty override map (every CLI is discovered from `PATH` and standard install folders).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Creates overrides from an existing `key -> path` map.
+    pub fn from_map(paths: BTreeMap<String, String>) -> Self {
+        Self { paths }
+    }
+
+    /// Underlying `key -> path` map for persistence or iteration.
+    pub fn as_map(&self) -> &BTreeMap<String, String> {
+        &self.paths
+    }
+
+    /// Builder helper setting an override for `key` (ignored if blank).
+    pub fn with(mut self, key: impl Into<String>, path: impl Into<String>) -> Self {
+        self.set(key, path);
+        self
+    }
+
+    /// Sets or clears an override for `key` (empty/whitespace removes the override).
+    pub fn set(&mut self, key: impl Into<String>, path: impl Into<String>) {
+        let key = key.into();
+        let trimmed = path.into().trim().to_string();
+        if trimmed.is_empty() {
+            self.paths.remove(&key);
+        } else {
+            self.paths.insert(key, trimmed);
+        }
+    }
+
+    /// Removes any configured override for `key`.
+    pub fn clear(&mut self, key: &str) {
+        self.paths.remove(key);
+    }
+
+    /// Returns the configured override for `key`, or `""` when unset.
+    pub fn get(&self, key: &str) -> &str {
+        self.paths.get(key).map(String::as_str).unwrap_or("")
+    }
+
+    /// Returns the configured override for `app`, or `""` when unset or inapplicable.
+    pub fn for_app(&self, app: ExternalAgentApp) -> &str {
+        app.cli_path_key().map(|key| self.get(key)).unwrap_or("")
+    }
+}
+
+impl From<&CliPaths> for CliPaths {
+    fn from(paths: &CliPaths) -> Self {
+        paths.clone()
+    }
+}
+
+/// Optional user-configured CLI executable path overrides (legacy fixed-field adapter; prefer
+/// [`CliPaths`] so new agents require no caller edits).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ConfiguredCliPaths<'a> {
     pub codex: &'a str,
@@ -57,6 +128,38 @@ pub struct ConfiguredCliPaths<'a> {
     pub antigravity: &'a str,
     pub opencode: &'a str,
     pub t3: &'a str,
+}
+
+impl From<ConfiguredCliPaths<'_>> for CliPaths {
+    fn from(configured: ConfiguredCliPaths<'_>) -> Self {
+        Self::new()
+            .with("codex", configured.codex)
+            .with("claude", configured.claude)
+            .with("antigravity", configured.antigravity)
+            .with("opencode", configured.opencode)
+            .with("t3", configured.t3)
+    }
+}
+
+/// Locates the CLI executable required by `app`, honoring any override in `paths`.
+pub fn find_cli_for(app: ExternalAgentApp, paths: &CliPaths) -> Result<PathBuf, String> {
+    let configured = paths.for_app(app);
+    match app {
+        ExternalAgentApp::CodexCli => find_codex_launcher(configured),
+        ExternalAgentApp::ClaudeCodeCli => find_claude_cli(configured),
+        ExternalAgentApp::AntigravityCli => find_antigravity_cli(configured),
+        ExternalAgentApp::OpenCodeCli => find_opencode_cli(configured),
+        ExternalAgentApp::T3Code => find_t3_cli(configured),
+        other => Err(format!(
+            "{} launches via URL scheme and has no CLI binary",
+            other.display_name()
+        )),
+    }
+}
+
+/// Returns whether `app`'s CLI executable is currently discoverable on this machine.
+pub fn is_cli_available(app: ExternalAgentApp, paths: &CliPaths) -> bool {
+    find_cli_for(app, paths).is_ok()
 }
 
 /// Pure, testable launch plan produced for one external coding agent (GUI or CLI).
@@ -262,6 +365,203 @@ pub fn cli_effort_args(app: ExternalAgentApp, effort: ReasoningEffort) -> Vec<St
     }
 }
 
+/// Inputs for [`prepare_interactive_launch`], handling MCP registration, agent-specific
+/// permission setup, and [`LaunchPlan`] generation in one data-driven call.
+#[derive(Clone, Debug)]
+pub struct LaunchRequest<'a> {
+    /// Workspace directory opened by the external agent.
+    pub workspace_dir: &'a Path,
+    /// Directory where helper files (such as Claude `--mcp-config`, Antigravity session settings,
+    /// and terminal launcher scripts) are written.
+    pub launch_dir: &'a Path,
+    /// Whether the current document is saved on disk (affects Claude Desktop deep-link routing).
+    pub has_saved_project: bool,
+    /// Window or project title (sanitized for T3 Code project registration).
+    pub window_title: &'a str,
+    /// Optional window title suffix stripped for T3 Code project titles (e.g. `"— Auris Studio"`).
+    pub window_title_suffix: Option<&'a str>,
+    /// Handoff prompt handed to the agent and returned for clipboard backup.
+    pub prompt: String,
+    /// Live MCP server specification to auto-register/repair before launching.
+    pub server_spec: &'a McpServerSpec,
+    /// Safety catalog used to auto-approve reversible live tools while gating disk/external tools.
+    pub safety_catalog: ToolSafetyCatalog<'a>,
+    /// Optional user-configured CLI path overrides.
+    pub cli_paths: &'a CliPaths,
+    /// Requested reasoning effort.
+    pub effort: ReasoningEffort,
+}
+
+/// Result of [`prepare_interactive_launch`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreparedLaunch {
+    /// Executable launch plan ready for [`LaunchPlan::execute`].
+    pub plan: LaunchPlan,
+    /// MCP config file that was inspected or updated, if any.
+    pub mcp_config_path: Option<PathBuf>,
+    /// Registration result for the MCP config file, if registration succeeded.
+    pub mcp_registration: Option<McpRegistration>,
+    /// Non-fatal warnings encountered while registering MCP or preparing optional permission rules.
+    pub warnings: Vec<String>,
+}
+
+/// Registers MCP, prepares any agent-specific permission overrides, and builds a [`LaunchPlan`]
+/// for `app` in a single data-driven call — callers never need per-agent branches.
+pub fn prepare_interactive_launch(
+    app: ExternalAgentApp,
+    req: &LaunchRequest<'_>,
+) -> Result<PreparedLaunch, String> {
+    let mut warnings = Vec::new();
+    let claude_cfg = req.launch_dir.join("claude-mcp.json");
+    let (mcp_config_path, mcp_registration) =
+        match ensure_mcp_registered(app, req.server_spec, Some(claude_cfg.as_path())) {
+            Ok((path, status)) => (Some(path), Some(status)),
+            Err(error) => {
+                warnings.push(format!(
+                    "Could not auto-register {} MCP for {}: {error}",
+                    req.server_spec.server_name,
+                    app.display_name()
+                ));
+                (None, None)
+            }
+        };
+
+    let server_name = resolve_server_name_for(app, mcp_config_path.as_deref(), req.server_spec);
+    let antigravity_settings = prepare_agent_permissions(
+        app,
+        req.launch_dir,
+        mcp_config_path.as_deref(),
+        &server_name,
+        req.safety_catalog.confirmation,
+        &mut warnings,
+    );
+
+    let plan = build_launch_plan(
+        app,
+        req.workspace_dir,
+        req.has_saved_project,
+        req.window_title,
+        req.prompt.clone(),
+        req.cli_paths,
+        InteractiveLaunchOptions {
+            server_name: &server_name,
+            claude_mcp_config: (app == ExternalAgentApp::ClaudeCodeCli)
+                .then_some(claude_cfg.as_path()),
+            antigravity_settings: antigravity_settings.as_deref(),
+            safety_catalog: req.safety_catalog,
+            effort: req.effort,
+            window_title_suffix: req.window_title_suffix,
+        },
+    )?;
+
+    Ok(PreparedLaunch {
+        plan,
+        mcp_config_path,
+        mcp_registration,
+        warnings,
+    })
+}
+
+/// Inputs for [`prepare_subagent_launch`], handling MCP registration, permission setup, and
+/// non-interactive [`SubagentPlan`] construction in one data-driven call.
+#[derive(Clone, Debug)]
+pub struct SubagentRequest<'a> {
+    /// Directory where helper files (Claude `--mcp-config`, Antigravity session settings) are written.
+    pub launch_dir: &'a Path,
+    /// Live MCP server specification.
+    pub server_spec: &'a McpServerSpec,
+    /// Safety catalog governing auto-approved vs confirmation-gated tools.
+    pub safety_catalog: ToolSafetyCatalog<'a>,
+    /// Optional user-configured CLI path overrides.
+    pub cli_paths: &'a CliPaths,
+    /// Requested reasoning effort.
+    pub effort: ReasoningEffort,
+    /// Optional environment variable name pinning Codex MCP calls to `target_id`.
+    pub target_env_var: Option<&'a str>,
+    /// Optional target/window ID (for example `"workshop-c1"`).
+    pub target_id: Option<&'a str>,
+    /// Single-task prompt for the autonomous subagent.
+    pub prompt: String,
+}
+
+/// Registers MCP, prepares any agent-specific permission overrides, and builds a non-interactive
+/// [`SubagentPlan`] for `app` in one data-driven call.
+pub fn prepare_subagent_launch(
+    app: ExternalAgentApp,
+    req: &SubagentRequest<'_>,
+) -> Result<SubagentPlan, String> {
+    let mut warnings = Vec::new();
+    let claude_cfg = req.launch_dir.join("claude-mcp.json");
+    let mcp_config_path = ensure_mcp_registered(app, req.server_spec, Some(claude_cfg.as_path()))
+        .ok()
+        .map(|(path, _)| path);
+    let server_name = resolve_server_name_for(app, mcp_config_path.as_deref(), req.server_spec);
+    let antigravity_settings = prepare_agent_permissions(
+        app,
+        req.launch_dir,
+        mcp_config_path.as_deref(),
+        &server_name,
+        req.safety_catalog.confirmation,
+        &mut warnings,
+    );
+    build_subagent_plan(
+        app,
+        req.cli_paths,
+        SubagentLaunchOptions {
+            server_name: &server_name,
+            claude_mcp_config: (app == ExternalAgentApp::ClaudeCodeCli)
+                .then_some(claude_cfg.as_path()),
+            antigravity_settings: antigravity_settings.as_deref(),
+            safety_catalog: req.safety_catalog,
+            effort: req.effort,
+            target_env_var: req.target_env_var,
+        },
+        req.target_id,
+        req.prompt.clone(),
+    )
+}
+
+fn prepare_agent_permissions(
+    app: ExternalAgentApp,
+    launch_dir: &Path,
+    mcp_config_path: Option<&Path>,
+    server_name: &str,
+    confirmation_tools: &[&str],
+    warnings: &mut Vec<String>,
+) -> Option<PathBuf> {
+    match app {
+        ExternalAgentApp::AntigravityCli => {
+            let existing = default_antigravity_cli_settings_path();
+            match write_antigravity_session_settings(
+                launch_dir,
+                existing.as_deref(),
+                server_name,
+                confirmation_tools,
+            ) {
+                Ok(path) => Some(path),
+                Err(error) => {
+                    warnings.push(format!(
+                        "Could not write Antigravity session settings: {error}"
+                    ));
+                    None
+                }
+            }
+        }
+        ExternalAgentApp::OpenCodeDesktop | ExternalAgentApp::OpenCodeCli => {
+            if let Some(cfg_path) = mcp_config_path
+                && let Err(error) =
+                    ensure_opencode_permissions_at(cfg_path, server_name, confirmation_tools)
+            {
+                warnings.push(format!(
+                    "Could not configure OpenCode live permissions: {error}"
+                ));
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 /// Builds an interactive [`LaunchPlan`] for `app`.
 #[allow(clippy::too_many_arguments)]
 pub fn build_launch_plan(
@@ -270,9 +570,10 @@ pub fn build_launch_plan(
     has_saved_project: bool,
     window_title: &str,
     prompt: String,
-    paths: ConfiguredCliPaths<'_>,
+    paths: impl Into<CliPaths>,
     options: InteractiveLaunchOptions<'_>,
 ) -> Result<LaunchPlan, String> {
+    let paths: CliPaths = paths.into();
     match app {
         ExternalAgentApp::CodexDesktop => {
             let url = format!("codex://new?prompt={}", encode_query_component(&prompt));
@@ -320,7 +621,7 @@ pub fn build_launch_plan(
             })
         }
         ExternalAgentApp::T3Code => {
-            let program = find_t3_cli(paths.t3)?;
+            let program = find_cli_for(app, &paths)?;
             let project_title =
                 sanitize_t3_project_title(window_title, options.window_title_suffix);
             Ok(LaunchPlan::LaunchT3Code {
@@ -331,7 +632,7 @@ pub fn build_launch_plan(
             })
         }
         ExternalAgentApp::CodexCli => {
-            let program = find_codex_launcher(paths.codex)?;
+            let program = find_cli_for(app, &paths)?;
             let mut args_before_prompt = codex_approval_config_args(
                 options.server_name,
                 options.safety_catalog.confirmation,
@@ -346,7 +647,7 @@ pub fn build_launch_plan(
             })
         }
         ExternalAgentApp::ClaudeCodeCli => {
-            let program = find_claude_cli(paths.claude)?;
+            let program = find_cli_for(app, &paths)?;
             let mut args_before_prompt = Vec::new();
             if let Some(mcp_cfg) = options.claude_mcp_config {
                 args_before_prompt.push("--mcp-config".into());
@@ -368,7 +669,7 @@ pub fn build_launch_plan(
             })
         }
         ExternalAgentApp::AntigravityCli => {
-            let program = find_antigravity_cli(paths.antigravity)?;
+            let program = find_cli_for(app, &paths)?;
             let mut args_before_prompt = Vec::new();
             if let Some(settings_path) = options.antigravity_settings {
                 args_before_prompt.push("--settings".into());
@@ -385,7 +686,7 @@ pub fn build_launch_plan(
             })
         }
         ExternalAgentApp::OpenCodeCli => {
-            let program = find_opencode_cli(paths.opencode)?;
+            let program = find_cli_for(app, &paths)?;
             Ok(LaunchPlan::SpawnTerminal {
                 slug: "opencode",
                 program,
@@ -401,18 +702,16 @@ pub fn build_launch_plan(
 /// `target_id`.
 pub fn build_subagent_plan(
     app: ExternalAgentApp,
-    paths: ConfiguredCliPaths<'_>,
+    paths: impl Into<CliPaths>,
     options: SubagentLaunchOptions<'_>,
     target_id: Option<&str>,
     prompt: String,
 ) -> Result<SubagentPlan, String> {
-    let program = match app {
-        ExternalAgentApp::AntigravityCli => find_antigravity_cli(paths.antigravity)?,
-        ExternalAgentApp::ClaudeCodeCli => find_claude_cli(paths.claude)?,
-        ExternalAgentApp::CodexCli => find_codex_launcher(paths.codex)?,
-        ExternalAgentApp::OpenCodeCli => find_opencode_cli(paths.opencode)?,
-        other => return Err(format!("{} is not a CLI agent", other.display_name())),
-    };
+    if !app.supports_subagent() {
+        return Err(format!("{} is not a CLI agent", app.display_name()));
+    }
+    let paths: CliPaths = paths.into();
+    let program = find_cli_for(app, &paths)?;
     let args = build_subagent_args(app, options, target_id, prompt)?;
     Ok(SubagentPlan { program, args })
 }
@@ -1134,5 +1433,146 @@ mod tests {
         .unwrap();
         assert!(script.is_file());
         assert!(dir.path().join("prompt-codex.txt").is_file());
+    }
+
+    #[test]
+    fn external_agent_registry_and_cli_path_specs_are_consistent() {
+        use crate::mcp_setup::CLI_PATH_SPECS;
+
+        // Every app round-trips through slug/parse and partitions into desktop vs CLI.
+        let mut desktop_count = 0;
+        let mut cli_count = 0;
+        for &app in ExternalAgentApp::ALL {
+            assert_eq!(ExternalAgentApp::parse(app.slug()), Some(app));
+            assert_eq!(
+                ExternalAgentApp::parse(&app.slug().replace('_', "-")),
+                Some(app)
+            );
+            assert!(!app.display_name().is_empty());
+            if app.is_cli() {
+                cli_count += 1;
+                assert!(app.cli_path_key().is_some());
+                assert!(app.executable_hint().is_some());
+            } else {
+                desktop_count += 1;
+            }
+        }
+        assert_eq!(
+            desktop_count + cli_count,
+            ExternalAgentApp::ALL.len(),
+            "desktop and cli iterators must partition ALL"
+        );
+        assert_eq!(ExternalAgentApp::desktop_apps().count(), desktop_count);
+        assert_eq!(ExternalAgentApp::cli_apps().count(), cli_count);
+
+        // Every CLI_PATH_SPEC matches its representative app's cli_path_key and executable_hint.
+        for spec in CLI_PATH_SPECS {
+            assert_eq!(spec.app.cli_path_key(), Some(spec.key));
+            assert_eq!(spec.app.executable_hint(), Some(spec.executable_hint));
+        }
+
+        // Every app with a cli_path_key appears in CLI_PATH_SPECS.
+        for &app in ExternalAgentApp::ALL {
+            if let Some(key) = app.cli_path_key() {
+                assert!(
+                    CLI_PATH_SPECS.iter().any(|spec| spec.key == key),
+                    "missing CLI_PATH_SPEC for {key}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cli_paths_serde_roundtrip_and_configured_conversion() {
+        let mut paths = CliPaths::new()
+            .with("codex", "/opt/codex")
+            .with("t3", "  /opt/t3  ");
+        assert_eq!(paths.for_app(ExternalAgentApp::CodexCli), "/opt/codex");
+        assert_eq!(paths.for_app(ExternalAgentApp::T3Code), "/opt/t3");
+        assert_eq!(paths.for_app(ExternalAgentApp::ClaudeDesktop), "");
+
+        paths.set("codex", "   ");
+        assert_eq!(paths.get("codex"), "");
+
+        let json = serde_json::to_string(&paths).unwrap();
+        let decoded: CliPaths = serde_json::from_str(&json).unwrap();
+        assert_eq!(decoded, paths);
+
+        let from_legacy: CliPaths = ConfiguredCliPaths {
+            claude: "/usr/local/bin/claude",
+            ..Default::default()
+        }
+        .into();
+        assert_eq!(
+            from_legacy.for_app(ExternalAgentApp::ClaudeCodeCli),
+            "/usr/local/bin/claude"
+        );
+    }
+
+    #[test]
+    fn prepare_interactive_and_subagent_launch_work_for_claude_cli_without_touching_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake_claude = dir.path().join(if cfg!(windows) {
+            "claude.exe"
+        } else {
+            "claude"
+        });
+        std::fs::write(&fake_claude, b"").unwrap();
+
+        let paths = CliPaths::new().with("claude", fake_claude.to_string_lossy().into_owned());
+        let spec = McpServerSpec::new(
+            "studio-live",
+            "/usr/bin/studio-mcp",
+            vec!["--live".into()],
+            "studio-mcp",
+        );
+        let catalog = ToolSafetyCatalog {
+            read_only: &["inspect_project"],
+            reversible: &["edit_timeline"],
+            confirmation: &["render"],
+        };
+        let launch_dir = dir.path().join("launch");
+
+        let prepared = prepare_interactive_launch(
+            ExternalAgentApp::ClaudeCodeCli,
+            &LaunchRequest {
+                workspace_dir: dir.path(),
+                launch_dir: &launch_dir,
+                has_saved_project: true,
+                window_title: "Demo",
+                window_title_suffix: None,
+                prompt: "Polish the cut".into(),
+                server_spec: &spec,
+                safety_catalog: catalog,
+                cli_paths: &paths,
+                effort: ReasoningEffort::High,
+            },
+        )
+        .unwrap();
+        assert_eq!(prepared.mcp_registration, Some(McpRegistration::Registered));
+        assert!(launch_dir.join("claude-mcp.json").is_file());
+        assert!(matches!(
+            prepared.plan,
+            LaunchPlan::SpawnTerminal { slug: "claude", .. }
+        ));
+
+        let sub = prepare_subagent_launch(
+            ExternalAgentApp::ClaudeCodeCli,
+            &SubagentRequest {
+                launch_dir: &launch_dir,
+                server_spec: &spec,
+                safety_catalog: catalog,
+                cli_paths: &paths,
+                effort: ReasoningEffort::Medium,
+                target_env_var: None,
+                target_id: None,
+                prompt: "Render rough cut".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(sub.program, fake_claude);
+        assert!(sub.args.contains(&"--mcp-config".into()));
+        assert!(sub.args.contains(&"medium".into()));
+        assert_eq!(sub.args.last().unwrap(), "Render rough cut");
     }
 }

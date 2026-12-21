@@ -14,6 +14,29 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: `atelier-tokens` crate and optional `terminal` PTY emulator feature
+
+### Added
+
+- `atelier-tokens` (`crates/atelier-tokens`, re-exported as `atelier::tokens`): zero-dependency
+  framework-independent design tokens (`ThemeTokens`, `Palette`, `TerminalPalette`, `Color`,
+  `Rgba`, `contrast`, `luminance`, `mix`, `lighten`, `ensure_contrast`, `ThemeTokens::touch`).
+  Desktop `atelier::Theme` now derives directly from `atelier-tokens` so desktop gpui, mobile
+  `gpui-mobile` frontends, web stylesheets and headless renderers share one palette.
+- `terminal` feature (`alacritty_terminal` + `portable-pty`): adds `atelier::terminal::PtySession`,
+  `TerminalView`, `TerminalPalette`, `non_text_keystroke_to_bytes`, `paste_bytes` and
+  `mouse_wheel_bytes` for embedding an interactive coding-agent CLI directly in a gpui view with
+  live `Colors::terminal` sync, Japanese/CJK IME (`EntityInputHandler`), geometric Unicode Block
+  Elements rendering, mouse selection, scrollback and desktop file-drop path insertion.
+- `atelier::terminal::format_dropped_path` (always available, zero extra dependencies).
+
+### Workarounds you can delete
+
+- Duplicated opaque Glass colour tables and WCAG luminance helpers kept for mobile GPUI ABIs
+  (Auris: `glass_palette.rs`, `luminance.rs`).
+- Application-owned `alacritty_terminal` + `portable-pty` view, PTY lifecycle and keystroke
+  encoding modules (Auris: `ui/agent_terminal/{pty,input,view}.rs`).
+
 ## Unreleased: terminal palette & frame, touch density and pointer gestures
 
 ### Added

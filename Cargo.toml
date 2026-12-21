@@ -28,14 +28,21 @@ runtime-shaders = ["gpui/runtime_shaders"]
 # Runs coding-agent CLIs (Claude Code, Codex, OpenCode, Antigravity) through `atelier-agents` and
 # shows them in a `ChatView`: `agent::AgentConnection` and `agent::AgentFeed`.
 agents = ["dep:atelier-agents", "dep:futures", "dep:serde_json"]
+# Embeds an interactive PTY terminal emulator (`alacritty_terminal` + `portable-pty`) inside gpui
+# views: `terminal::PtySession` and `terminal::TerminalView`.
+terminal = ["dep:alacritty_terminal", "dep:portable-pty"]
 
 # Pinned to the release Auris Studio builds against, so both can share one gpui in a workspace.
 [dependencies]
+atelier-tokens = { path = "crates/atelier-tokens", version = "0.4.0" }
 gpui = "=0.2.2"
 unicode-segmentation = "1.10"
 # `Markdown` reads CommonMark with GitHub's tables, task lists and strikethrough. No HTML output.
 pulldown-cmark = { version = "0.13", default-features = false }
 atelier-agents = { path = "crates/atelier-agents", version = "0.4.0", optional = true }
+# Optional embedded PTY terminal emulator for running interactive coding-agent CLIs inside panels.
+alacritty_terminal = { version = "0.25.1", optional = true }
+portable-pty = { version = "0.9", optional = true }
 # Carries an agent's events from its session thread to the UI thread; gpui already builds it.
 futures = { version = "0.3", optional = true, default-features = false, features = ["std"] }
 # Reads a tool call's input for its one-line summary.

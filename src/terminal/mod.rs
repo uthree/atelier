@@ -1,11 +1,32 @@
-//! Terminal presentation primitives: theme-derived frames and pixel-snapped geometric rendering
-//! for Unicode Block Elements (`U+2580..=U+259F`).
+//! Embedded terminal presentation primitives and (with the `terminal` feature) a full
+//! interactive GPUI PTY terminal emulator.
 //!
-//! Applications embedding a PTY terminal emulator (such as `alacritty_terminal` + `portable-pty`
-//! for an in-panel coding-agent CLI) read [`crate::Colors::terminal`] for theme-harmonised ANSI
-//! colours, wrap their canvas in [`TerminalFrame`], and paint block characters with
-//! [`block_element_rects`] and [`cell_edge`] so TUI borders, bars and sparklines never show
-//! subpixel seams.
+//! Without the `terminal` feature, this module has zero extra dependencies and provides
+//! [`TerminalFrame`] plus geometric helpers ([`is_block_element`], [`block_element_rects`],
+//! [`cell_edge`], [`format_dropped_path`]) for applications rendering their own grid.
+//!
+//! With the `terminal` feature enabled (`alacritty_terminal` + `portable-pty`), [`PtySession`]
+//! manages the OS pseudo-terminal (`ConPTY` on Windows, `openpty` on macOS/Linux) and
+//! [`TerminalView`] renders it inside any GPUI view with live theme sync
+//! ([`crate::Colors::terminal`]), Japanese/CJK IME (`EntityInputHandler`), geometric Unicode
+//! Block Elements (`U+2580..=U+259F`), mouse selection, copy/paste, scrollback and desktop
+//! file-drop path insertion.
+
+#[cfg(feature = "terminal")]
+mod input;
+#[cfg(feature = "terminal")]
+mod pty;
+#[cfg(feature = "terminal")]
+mod view;
+
+#[cfg(feature = "terminal")]
+pub use input::{mouse_wheel_bytes, non_text_keystroke_to_bytes, paste_bytes};
+#[cfg(feature = "terminal")]
+pub use pty::{PtySession, TermSize, TerminalEventProxy, TerminalPalette};
+#[cfg(feature = "terminal")]
+pub use view::TerminalView;
+
+use std::path::Path;
 
 use gpui::{
     AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce,
@@ -113,6 +134,16 @@ impl RenderOnce for TerminalFrame {
                         .child(content),
                 )
             })
+    }
+}
+
+/// Quotes a local file path for pasting into a CLI agent prompt without breaking on whitespace.
+pub fn format_dropped_path(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    if raw.chars().any(char::is_whitespace) {
+        format!("\"{raw}\"")
+    } else {
+        raw.into_owned()
     }
 }
 
@@ -232,5 +263,17 @@ mod tests {
         assert_eq!(cell_edge(px(8.0), px(7.6), 0), px(8.0));
         assert_eq!(cell_edge(px(8.0), px(7.6), 1), px(16.0));
         assert_eq!(cell_edge(px(8.0), px(7.6), 2), px(23.0));
+    }
+
+    #[test]
+    fn dropped_paths_quote_only_when_containing_whitespace() {
+        assert_eq!(
+            format_dropped_path(Path::new("/tmp/song.wav")),
+            "/tmp/song.wav"
+        );
+        assert_eq!(
+            format_dropped_path(Path::new("/tmp/my song.wav")),
+            "\"/tmp/my song.wav\""
+        );
     }
 }

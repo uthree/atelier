@@ -443,7 +443,11 @@ external desktop/CLI agent bridged over MCP:
 
 - Wrap the embedded viewport in `atelier::terminal::TerminalFrame` with a single compact
   toolbar row (CLI picker, effort picker, new session, pop-out using `IconName::ExternalLink`)
-  that stays within a narrow panel width without wrapping controls off-screen.
+  that stays within a narrow panel width without wrapping controls off-screen. With the
+  `terminal` feature enabled, pass `atelier::terminal::TerminalView` backed by `PtySession`
+  directly as the frame's child — it syncs `theme.colors.terminal` and `theme.typography.mono`
+  live, handles Japanese/CJK IME, paints Unicode Block Elements geometrically, and pastes
+  dropped desktop file paths.
 - Read `theme.colors.terminal` (`TerminalColors`) for viewport background, foreground, cursor,
   selection and the 16 ANSI palette slots — never hard-code terminal RGB values. Paint Unicode
   Block Elements (`U+2580..=U+259F`) geometrically with `atelier::terminal::block_element_rects`

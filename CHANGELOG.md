@@ -14,6 +14,34 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: `atelier-bridge` crate for live MCP bridge & external coding-agent integration
+
+### Added
+
+- `atelier-bridge` (`crates/atelier-bridge`): UI-independent crate providing:
+  - `wire`: `BridgeEndpoint` atomic discovery file (`write_to`, `read_from_for`, `remove_if_owned`),
+    256-bit OS CSPRNG `generate_token`, `constant_time_eq`, size-capped JSON-line framing
+    (`write_json_line` / `read_json_line`), generic `LoopbackServer<Req, Resp>` and `send_request`.
+  - `presence`: `PresenceTracker`, `PresenceSnapshot`, and `friendly_client_name` for tracking
+    connected external MCP clients with TTL expiry, internal-target filtering and active-burst
+    tracking (feeds directly into `atelier::LiveIndicator`).
+  - `mcp_setup`: external agent MCP config discovery, registration, inspection and stale-path
+    repair (`ensure_mcp_registered`, `inspect_mcp_registration_at`, `setup_external_mcp`) across
+    Codex (TOML), Claude Desktop (macOS/Linux + Windows MSIX/Squirrel), Claude Code CLI,
+    Antigravity (v2 + legacy v1), OpenCode (v2 + legacy v1) and T3 Code, plus `ToolSafetyCatalog`
+    and per-agent permission builders.
+  - `launcher`: `LaunchPlan` (`OpenUrl`, `LaunchT3Code`, `SpawnTerminal`), `SubagentPlan`,
+    `ReasoningEffort` CLI flag mapping, CLI binary discovery, RFC 3986 deep-link encoding and
+    PowerShell / POSIX terminal script generation.
+
+### Workarounds you can delete
+
+- Application-owned loopback bridge framing, endpoint discovery, constant-time bearer auth,
+  presence tracker, external MCP config patchers, and CLI launcher script generators
+  (Auris: `auris-toolbox/src/live_bridge.rs` wire helpers, `auris-session/src/external_mcp.rs`
+  config patchers, `auris-gpui/src/live_bridge.rs` accept loop & presence state,
+  `auris-gpui/src/external_agent.rs` launch plans & CLI discovery).
+
 ## Unreleased: `atelier-tokens` crate and optional `terminal` PTY emulator feature
 
 ### Added

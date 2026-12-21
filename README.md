@@ -83,6 +83,12 @@ the desktop `gpui` ABI, `atelier-tokens` provides the complete palette, WCAG con
 terminal ANSI colours, spacing, radii and touch density with zero dependencies. See
 [crates/atelier-tokens](crates/atelier-tokens/README.md).
 
+For live MCP bridges between a desktop creator app and external coding agents (Codex, Claude
+Desktop, Claude Code CLI, Antigravity, OpenCode and T3 Code), `atelier-bridge` provides the
+loopback TCP wire protocol, atomic endpoint discovery, client presence tracking, MCP config
+registration/repair, and cross-platform agent launching with no UI dependency. See
+[crates/atelier-bridge](crates/atelier-bridge/README.md).
+
 For a browser or a Tauri webview, [`web/`](web/README.md) carries the same themes, components and
 ambient backdrops as CSS, a little JavaScript and WebGPU, with the tokens written from the Rust
 theme.

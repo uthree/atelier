@@ -492,6 +492,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atelier-bridge"
+version = "0.4.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "atelier-i18n"
 version = "0.4.0"
 dependencies = [

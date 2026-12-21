@@ -434,3 +434,22 @@ own")`. The mark lasts until the person edits the text; then it is theirs and dr
 itself or wash its row in `agent_wash`: in a list, only the mark differs. A `ListItem` whose
 description the agent wrote takes `.description_agent(true)`, which ends the description in the
 same mark.
+
+## Embedded CLI terminals and external agent handoff
+
+A creator tool may embed an interactive coding-agent CLI directly in its side panel (running a
+PTY emulator such as `alacritty_terminal` + `portable-pty`) or hand the live project off to an
+external desktop/CLI agent bridged over MCP:
+
+- Wrap the embedded viewport in `atelier::terminal::TerminalFrame` with a single compact
+  toolbar row (CLI picker, effort picker, new session, pop-out using `IconName::ExternalLink`)
+  that stays within a narrow panel width without wrapping controls off-screen.
+- Read `theme.colors.terminal` (`TerminalColors`) for viewport background, foreground, cursor,
+  selection and the 16 ANSI palette slots — never hard-code terminal RGB values. Paint Unicode
+  Block Elements (`U+2580..=U+259F`) geometrically with `atelier::terminal::block_element_rects`
+  and `cell_edge` so TUI box borders and bars stay crisp.
+- While an external agent is connected over a live MCP bridge, show a `LiveIndicator` in the
+  `StatusBar` (idle `StatusDot` with client name/count; active `Spinner` while a tool runs;
+  hidden when disconnected).
+- Surface caveats on AI-generated candidate cards with `agent::RunReport` (substitutions, unmet
+  requests, retried tool failures) and time/token breakdowns with `agent::RunCost::breakdown`.

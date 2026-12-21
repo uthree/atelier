@@ -227,6 +227,29 @@ pub struct Colors {
 
     /// Shadow colour; alpha is applied by [`Elevation`].
     pub shadow: Hsla,
+
+    /// Theme-derived colours for embedded terminals: background, foreground, cursor, selection
+    /// and the 16 standard/bright ANSI palette slots.
+    pub terminal: TerminalColors,
+}
+
+/// Colours for an embedded terminal emulator, derived from the active [`Theme`] so ANSI output
+/// remains readable across Studio, Glass and Mono in both light and dark appearances.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TerminalColors {
+    /// Terminal viewport fill.
+    pub background: Hsla,
+    /// Default cell foreground text.
+    pub foreground: Hsla,
+    /// Caret / block cursor colour.
+    pub cursor: Hsla,
+    /// Text selection wash.
+    pub selection: Hsla,
+    /// The 16 ANSI colours in standard order:
+    /// 0 black, 1 red, 2 green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white,
+    /// 8 bright black, 9 bright red, 10 bright green, 11 bright yellow, 12 bright blue,
+    /// 13 bright magenta, 14 bright cyan, 15 bright white.
+    pub ansi: [Hsla; 16],
 }
 
 /// Corner radii.
@@ -509,6 +532,20 @@ impl Theme {
     /// keeping platform CJK and emoji fallbacks.
     pub fn with_mono_font(mut self, family: Option<&str>) -> Self {
         self.typography.mono = mono_font_for(family);
+        self
+    }
+
+    /// Adjust control heights and row targets for direct touch input (tablets and mobile GPUI
+    /// surfaces), ensuring interactive targets meet a 44 px minimum while preserving spacing and
+    /// typography hierarchy.
+    pub fn touch(mut self) -> Self {
+        self.density.control_sm = self.density.control_sm.max(px(36.));
+        self.density.control_md = self.density.control_md.max(px(44.));
+        self.density.control_lg = self.density.control_lg.max(px(48.));
+        self.density.row = self.density.row.max(px(44.));
+        self.density.toolbar = self.density.toolbar.max(px(52.));
+        self.density.title_bar = self.density.title_bar.max(px(48.));
+        self.density.control_padding = self.density.control_padding.max(px(14.));
         self
     }
 
@@ -887,6 +924,88 @@ fn colors(
         ],
         metal: metal_seeds(direction).map(c),
         shadow: hsla(0., 0., 0., 1.),
+        terminal: terminal_colors(
+            if dark { sunken } else { surface },
+            text,
+            muted,
+            accent,
+            danger,
+            success,
+            warning,
+            info,
+            agent_main,
+            dark,
+        ),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn terminal_colors(
+    background: Hsla,
+    foreground: Hsla,
+    muted: Hsla,
+    accent: Hsla,
+    danger: Hsla,
+    success: Hsla,
+    warning: Hsla,
+    info: Hsla,
+    agent: Hsla,
+    dark: bool,
+) -> TerminalColors {
+    let readable = |color: Hsla| ensure_contrast(color, background, 4.5);
+    let bright = |color: Hsla| {
+        let shifted = if dark {
+            lighten(color, 0.08)
+        } else {
+            lighten(color, -0.08)
+        };
+        ensure_contrast(shifted, background, 4.5)
+    };
+    let black = if dark {
+        lighten(background, 0.04)
+    } else {
+        foreground
+    };
+    let bright_black = muted;
+    let white = if dark {
+        foreground
+    } else {
+        lighten(background, -0.08)
+    };
+    let bright_white = if dark {
+        gpui::white()
+    } else {
+        lighten(background, -0.14)
+    };
+    let red = readable(danger);
+    let green = readable(success);
+    let yellow = readable(warning);
+    let blue = readable(accent);
+    let magenta = readable(agent);
+    let cyan = readable(info);
+    TerminalColors {
+        background,
+        foreground,
+        cursor: accent,
+        selection: accent.opacity(if dark { 0.28 } else { 0.22 }),
+        ansi: [
+            black,
+            red,
+            green,
+            yellow,
+            blue,
+            magenta,
+            cyan,
+            white,
+            bright_black,
+            bright(red),
+            bright(green),
+            bright(yellow),
+            bright(blue),
+            bright(magenta),
+            bright(cyan),
+            bright_white,
+        ],
     }
 }
 
@@ -1325,6 +1444,36 @@ mod tests {
         assert_eq!(theme.typography.ui.fallbacks, ui_font(None).fallbacks);
         assert_eq!(theme.typography.mono.family.as_ref(), "JetBrains Mono");
         assert_eq!(theme.typography.mono.fallbacks, mono_font().fallbacks);
+    }
+
+    #[test]
+    fn terminal_ansi_colours_stay_readable_in_every_theme() {
+        for theme in every_theme() {
+            let term = &theme.colors.terminal;
+            assert!(
+                contrast(term.foreground, term.background) >= 7.0,
+                "{}: terminal foreground",
+                theme.name()
+            );
+            // Chromatic ANSI slots (1..=6 and 9..=14) clear 4.5:1 against the terminal background.
+            for slot in [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14] {
+                assert!(
+                    contrast(term.ansi[slot], term.background) >= 4.5,
+                    "{}: ansi[{slot}]",
+                    theme.name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn touch_density_meets_minimum_target_sizes() {
+        for theme in every_theme() {
+            let touch = theme.touch();
+            assert!(touch.density.control_md >= px(44.));
+            assert!(touch.density.row >= px(44.));
+            assert!(touch.density.control_lg >= px(48.));
+        }
     }
 
     #[test]

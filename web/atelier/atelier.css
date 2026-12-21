@@ -4055,6 +4055,43 @@ button.at-mode-chip .at-mode-chip__close {
   color: var(--at-text-muted);
 }
 
+/* terminal::TerminalFrame: themed container for an embedded CLI terminal (e.g. xterm.js). */
+.at-terminal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--at-radius-md);
+  background: var(--at-term-bg);
+  color: var(--at-term-fg);
+  font-family: var(--at-font-mono);
+  border: 1px solid var(--at-border);
+}
+
+.at-terminal:focus-within,
+.at-terminal[data-focused] {
+  border-color: var(--at-focus-ring);
+}
+
+.at-terminal__toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--at-space-xs);
+  min-width: 0;
+  padding: var(--at-space-xs) var(--at-space-sm);
+  background: var(--at-chrome);
+  border-bottom: 1px solid var(--at-separator);
+  font-family: var(--at-font-ui);
+}
+
+.at-terminal__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 /* AddableGroup: only the rows in use, and an Add menu for the rest. */
 .at-addable {
   display: flex;

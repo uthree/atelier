@@ -18,6 +18,57 @@ use gpui::{
 use crate::controls::Slider;
 use crate::theme::ActiveTheme;
 
+/// Minimum recommended hit target on direct touch surfaces (tablets and mobile GPUI).
+pub const TOUCH_TARGET_MIN: Pixels = px(44.);
+
+/// Transport-agnostic pointer lifecycle shared by mouse drags and direct touch drags, so canvas
+/// and editor gesture state machines stay independent of desktop vs mobile input streams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerPhase {
+    /// Finger touched down or primary mouse button pressed.
+    Start,
+    /// Active contact moved.
+    Move,
+    /// Contact lifted normally.
+    End,
+    /// Contact interrupted by the OS or an enclosing scroll container.
+    Cancel,
+}
+
+/// Computes a smooth pinch-zoom multiplier from two consecutive two-finger spans (`previous` ->
+/// `current`). Returns `None` when either span is non-positive or non-finite.
+pub fn pinch_zoom_factor(previous_span: Pixels, current_span: Pixels) -> Option<f32> {
+    let prev = f32::from(previous_span);
+    let curr = f32::from(current_span);
+    if !prev.is_finite() || !curr.is_finite() || prev <= 1. || curr <= 1. {
+        return None;
+    }
+    let ratio = curr / prev;
+    (ratio.is_finite() && ratio > 0.).then_some(ratio)
+}
+
+/// Snaps `value` onto `anchor` when the pointer lands within `tolerance` logical pixels of the
+/// anchor, capped at `max_units` in content units so extreme zoom-out never grabs distant points
+/// (for example, snapping ruler seeks near a bar line within 10 px, capped at a quarter of a beat).
+pub fn ruler_snap(
+    value: f64,
+    anchor: f64,
+    pixels_per_unit: f32,
+    tolerance: Pixels,
+    max_units: f64,
+) -> f64 {
+    if !pixels_per_unit.is_finite() || pixels_per_unit <= 0. || max_units <= 0. {
+        return value;
+    }
+    let px_limit = (f32::from(tolerance).max(0.) / pixels_per_unit) as f64;
+    let limit = px_limit.min(max_units);
+    if (value - anchor).abs() <= limit {
+        anchor
+    } else {
+        value
+    }
+}
+
 /// How far the pointer must travel before a press counts as a drag: about the wobble a firm
 /// click gives a trackpad, and well under what anyone would call a movement. Below it a press
 /// that snaps to a grid would turn every selecting click into an edit.
@@ -364,5 +415,17 @@ mod tests {
         assert_eq!(tile_columns(px(491.), px(240.), px(12.)), 1);
         assert_eq!(tile_columns(px(1000.), px(240.), px(12.)), 4);
         assert_eq!(tile_columns(px(995.), px(240.), px(12.)), 3);
+    }
+
+    #[test]
+    fn pinch_zoom_and_ruler_snap_behave_at_boundaries() {
+        assert_eq!(pinch_zoom_factor(px(0.), px(50.)), None);
+        assert_eq!(pinch_zoom_factor(px(100.), px(150.)), Some(1.5));
+        // 10 px at 100 px/beat = 0.1 beat; within 0.1 beat snaps to anchor 4.0.
+        assert_eq!(ruler_snap(4.08, 4.0, 100., px(10.), 0.25), 4.0);
+        assert_eq!(ruler_snap(4.12, 4.0, 100., px(10.), 0.25), 4.12);
+        // Zoomed far out (10 px/beat -> 1.0 beat), capped at max_units (0.25).
+        assert_eq!(ruler_snap(4.20, 4.0, 10., px(10.), 0.25), 4.0);
+        assert_eq!(ruler_snap(4.30, 4.0, 10., px(10.), 0.25), 4.30);
     }
 }

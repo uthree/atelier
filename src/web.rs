@@ -139,6 +139,13 @@ pub fn theme_css(theme: &Theme) -> String {
             put(&format!("{name}-{index}"), color_css(color));
         }
     }
+    put("term-bg", color_css(colors.terminal.background));
+    put("term-fg", color_css(colors.terminal.foreground));
+    put("term-cursor", color_css(colors.terminal.cursor));
+    put("term-selection", color_css(colors.terminal.selection));
+    for (index, &color) in colors.terminal.ansi.iter().enumerate() {
+        put(&format!("term-ansi-{index}"), color_css(color));
+    }
     for index in 0..8 {
         put(
             &format!("category-{index}"),

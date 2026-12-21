@@ -14,6 +14,34 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: terminal palette & frame, touch density and pointer gestures
+
+### Added
+
+- `TerminalColors` (`Colors::terminal`): theme-derived background, foreground, cursor,
+  selection and 16-colour ANSI palette across Studio, Glass and Mono in light and dark, with
+  verified 4.5:1 contrast for chromatic ANSI slots.
+- `atelier::terminal`: `TerminalFrame` for wrapping an embedded CLI terminal with a compact
+  toolbar and focus border, plus `is_block_element`, `block_element_rects` and `cell_edge` for
+  pixel-snapped Unicode Block Elements (`U+2580..=U+259F`) rendering.
+- `Theme::touch()`: lifts control and row hit targets to touch minimums (44 px rows and medium
+  controls) for tablet and mobile GPUI surfaces.
+- `atelier::gestures`: `PointerPhase`, `TOUCH_TARGET_MIN`, `pinch_zoom_factor` and
+  `ruler_snap` for unified mouse/touch drag state machines and bounded ruler seek snapping.
+
+### Workarounds you can delete
+
+- Hard-coded terminal ANSI palettes and block-element geometry tables (Auris:
+  `ui/agent_terminal/view.rs`'s `is_block_element`, `block_element_rects`, `cell_edge`).
+- Duplicate mouse/touch drag phase enums and ruler seek snapping helpers (Auris:
+  `auris-mobile/src/gpui_pointer_input.rs`'s `Pointer`).
+
+### Web
+
+- `--at-term-bg`, `--at-term-fg`, `--at-term-cursor`, `--at-term-selection` and
+  `--at-term-ansi-0..15` tokens in `web/atelier/generated/tokens.css`, plus `terminalTheme()`,
+  `pinchZoomFactor()`, `rulerSnap()` and `.at-terminal`.
+
 ## Unreleased: processing chains, run breakdowns, production reports and CLI icons
 
 ### Added

@@ -3665,6 +3665,43 @@ export function chainList(root, { slots = [], addLabel, empty, onToggleOpen, onT
   return { update: render };
 }
 
+/// Reads the active theme's terminal palette (`--at-term-*` custom properties) as an object
+/// compatible with xterm.js `ITheme` and other web terminal renderers.
+export function terminalTheme(node = document.documentElement) {
+  const style = getComputedStyle(node);
+  const read = (name) => style.getPropertyValue(`--at-term-${name}`).trim();
+  const names = [
+    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite",
+  ];
+  const out = {
+    background: read("bg"),
+    foreground: read("fg"),
+    cursor: read("cursor"),
+    selectionBackground: read("selection"),
+  };
+  names.forEach((name, index) => {
+    out[name] = read(`ansi-${index}`);
+  });
+  return out;
+}
+
+/// Smooth two-finger pinch zoom multiplier from consecutive finger spans, matching
+/// `atelier::gestures::pinch_zoom_factor`.
+export function pinchZoomFactor(previousSpan, currentSpan) {
+  if (!Number.isFinite(previousSpan) || !Number.isFinite(currentSpan) || previousSpan <= 1 || currentSpan <= 1) return null;
+  const ratio = currentSpan / previousSpan;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+}
+
+/// Snaps `value` onto `anchor` within `tolerancePx` pixels capped at `maxUnits`, matching
+/// `atelier::gestures::ruler_snap`.
+export function rulerSnap(value, anchor, pixelsPerUnit, tolerancePx, maxUnits) {
+  if (!Number.isFinite(pixelsPerUnit) || pixelsPerUnit <= 0 || maxUnits <= 0) return value;
+  const limit = Math.min(Math.max(0, tolerancePx) / pixelsPerUnit, maxUnits);
+  return Math.abs(value - anchor) <= limit ? anchor : value;
+}
+
 /// A compact status-bar pill for a live external connection (such as an MCP client), as
 /// `LiveIndicator` is in gpui: `liveIndicator({ label, active, tone, activeTone, tooltip })`.
 /// Returns the element with `element.update({ label, active, tooltip })`.

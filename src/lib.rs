@@ -73,6 +73,7 @@ mod service;
 mod stat;
 mod strings;
 mod table;
+pub mod terminal;
 mod text;
 mod theme;
 mod transport;
@@ -102,8 +103,8 @@ pub use follow::{BackToPlayhead, Follow, PlayheadSide};
 pub use form::{Banner, FormField, FormGroup, LabelPlacement, StatusBar};
 pub use frame::{TitleBar, WindowFrame, custom_frame, title_bar_icon_size};
 pub use gestures::{
-    DRAG_THRESHOLD, TileGrid, WheelIntent, ZoomSlider, past_drag_threshold, wheel_intent,
-    zoom_factor,
+    DRAG_THRESHOLD, PointerPhase, TOUCH_TARGET_MIN, TileGrid, WheelIntent, ZoomSlider,
+    past_drag_threshold, pinch_zoom_factor, ruler_snap, wheel_intent, zoom_factor,
 };
 pub use history::{VersionList, VersionRow};
 pub use icon::{Assets, Icon, IconName, IconSource, ProviderLogo};
@@ -146,8 +147,8 @@ pub use table::{Column, ColumnWidth, RowMark, Table, TableCell, TableRow};
 pub use text::{Label, TextColor, TextSize};
 pub use theme::{
     ActiveTheme, Appearance, Colors, Density, Direction, Elevation, Material, PrimaryStyle, Shape,
-    Spacing, Theme, Typography, contrast, ensure_contrast, lighten, mix, mono_font, mono_font_for,
-    ui_font,
+    Spacing, TerminalColors, Theme, Typography, contrast, ensure_contrast, lighten, mix, mono_font,
+    mono_font_for, ui_font,
 };
 pub use transport::{Readout, ReadoutStrip};
 pub use window::set_window_background;

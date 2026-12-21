@@ -196,7 +196,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: icon
-        uses: uthree/design-language/.github/actions/app-icon@main
+        uses: uthree/atelier/.github/actions/app-icon@main
         with:
           slug: auris-studio          # its entry in tools/app-icon/apps.toml here
           # version defaults to the tag, e.g. v0.13.0 → "0.13"

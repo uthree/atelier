@@ -11,10 +11,10 @@
 //!
 //! ```toml
 //! [dependencies]
-//! atelier-i18n = { git = "https://github.com/uthree/design-language", tag = "vX.Y.Z" }
+//! atelier-i18n = { git = "https://github.com/uthree/atelier", tag = "vX.Y.Z" }
 //!
 //! [build-dependencies]
-//! atelier-i18n = { git = "https://github.com/uthree/design-language", tag = "vX.Y.Z", features = ["build"] }
+//! atelier-i18n = { git = "https://github.com/uthree/atelier", tag = "vX.Y.Z", features = ["build"] }
 //! ```
 //!
 //! ```ignore

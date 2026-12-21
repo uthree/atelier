@@ -14,7 +14,7 @@ Atelier is used straight from this repository, pinned to a release tag:
 ```toml
 [dependencies]
 gpui = "=0.2.2"
-atelier = { git = "https://github.com/uthree/design-language", tag = "v0.4.0" }
+atelier = { git = "https://github.com/uthree/atelier", tag = "v0.4.0" }
 ```
 
 ```rust
@@ -39,8 +39,8 @@ use atelier::agent::Composer; // specialised parts stay in their modules: agent,
   dependency line, in the application's `.cargo/config.toml` or `Cargo.toml`:
 
   ```toml
-  [patch."https://github.com/uthree/design-language"]
-  atelier = { path = "../design-language" }
+  [patch."https://github.com/uthree/atelier"]
+  atelier = { path = "../atelier" }
   ```
 
 Atelier is not on crates.io: gpui itself has no stable release there yet, and a crate with a git

@@ -5,7 +5,7 @@ version = "0.4.0"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.95"
-repository = "https://github.com/uthree/design-language"
+repository = "https://github.com/uthree/atelier"
 keywords = ["agent", "claude-code", "codex", "opencode"]
 
 # No UI and no async runtime: adapters are plain state machines, and `AgentSession` runs on two

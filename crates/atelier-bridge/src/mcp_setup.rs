@@ -10,8 +10,32 @@ use serde::{Deserialize, Serialize};
 
 use crate::wire::write_atomic_file;
 
+/// Provider/vendor family for an external coding agent, used by UIs to choose a brand mark or
+/// fallback icon without matching on individual [`ExternalAgentApp`] variants.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentVendor {
+    /// OpenAI (Codex).
+    OpenAi,
+    /// Anthropic (Claude).
+    Anthropic,
+    /// Google (Antigravity).
+    Google,
+    /// Open-source / multi-vendor agent (OpenCode, T3 Code, etc.).
+    OpenSource,
+    /// Any other vendor.
+    Other,
+}
+
 /// External coding-agent frontends supported for MCP configuration and launching.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+///
+/// Marked `#[non_exhaustive]` so adding a new agent in Atelier never breaks downstream crates.
+/// Iterate [`ExternalAgentApp::ALL`], [`ExternalAgentApp::desktop_apps`],
+/// [`ExternalAgentApp::cli_apps`], or [`ExternalAgentApp::subagent_apps`] instead of hardcoding
+/// variant lists so updating `atelier-bridge` automatically surfaces new agents in your UI.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalAgentApp {
     /// OpenAI Codex desktop application (`codex://`).
@@ -35,6 +59,61 @@ pub enum ExternalAgentApp {
 }
 
 impl ExternalAgentApp {
+    /// Every supported external coding agent in canonical menu display order.
+    pub const ALL: &'static [Self] = &[
+        Self::CodexDesktop,
+        Self::CodexCli,
+        Self::ClaudeDesktop,
+        Self::ClaudeCodeCli,
+        Self::AntigravityDesktop,
+        Self::AntigravityCli,
+        Self::OpenCodeDesktop,
+        Self::OpenCodeCli,
+        Self::T3Code,
+    ];
+
+    /// Desktop GUI external agents in canonical order.
+    pub fn desktop_apps() -> impl Iterator<Item = Self> {
+        Self::ALL.iter().copied().filter(|app| app.is_desktop())
+    }
+
+    /// Terminal CLI external agents in canonical order.
+    pub fn cli_apps() -> impl Iterator<Item = Self> {
+        Self::ALL.iter().copied().filter(|app| app.is_cli())
+    }
+
+    /// CLI agents that support autonomous non-interactive subagent execution.
+    pub fn subagent_apps() -> impl Iterator<Item = Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .filter(|app| app.supports_subagent())
+    }
+
+    /// Stable snake_case identifier matching serde serialization.
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::CodexDesktop => "codex_desktop",
+            Self::CodexCli => "codex_cli",
+            Self::ClaudeDesktop => "claude_desktop",
+            Self::ClaudeCodeCli => "claude_code_cli",
+            Self::AntigravityDesktop => "antigravity_desktop",
+            Self::AntigravityCli => "antigravity_cli",
+            Self::OpenCodeDesktop => "opencode_desktop",
+            Self::OpenCodeCli => "opencode_cli",
+            Self::T3Code => "t3_code",
+        }
+    }
+
+    /// Parses a [`Self::slug`] string (case-insensitive; accepts `-` or `_`).
+    pub fn parse(raw: &str) -> Option<Self> {
+        let normalized = raw.trim().to_ascii_lowercase().replace('-', "_");
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|app| app.slug() == normalized)
+    }
+
     /// Human-readable display label.
     pub fn display_name(self) -> &'static str {
         match self {
@@ -57,7 +136,120 @@ impl ExternalAgentApp {
             Self::CodexCli | Self::ClaudeCodeCli | Self::AntigravityCli | Self::OpenCodeCli
         )
     }
+
+    /// Whether this frontend is a desktop GUI application.
+    pub fn is_desktop(self) -> bool {
+        !self.is_cli()
+    }
+
+    /// Whether this agent supports non-interactive subagent runs via [`crate::build_subagent_plan`].
+    pub fn supports_subagent(self) -> bool {
+        self.is_cli()
+    }
+
+    /// Lookup key in [`crate::CliPaths`] for agents that invoke a local CLI binary, or `None` for
+    /// pure URI-scheme desktop launchers.
+    pub fn cli_path_key(self) -> Option<&'static str> {
+        match self {
+            Self::CodexCli => Some("codex"),
+            Self::ClaudeCodeCli => Some("claude"),
+            Self::AntigravityCli => Some("antigravity"),
+            Self::OpenCodeCli => Some("opencode"),
+            Self::T3Code => Some("t3"),
+            Self::CodexDesktop
+            | Self::ClaudeDesktop
+            | Self::AntigravityDesktop
+            | Self::OpenCodeDesktop => None,
+        }
+    }
+
+    /// Short executable name hint shown in settings placeholders, when [`Self::cli_path_key`] is `Some`.
+    pub fn executable_hint(self) -> Option<&'static str> {
+        match self {
+            Self::CodexCli => Some("codex"),
+            Self::ClaudeCodeCli => Some("claude"),
+            Self::AntigravityCli => Some("agy"),
+            Self::OpenCodeCli => Some("opencode"),
+            Self::T3Code => Some("t3"),
+            Self::CodexDesktop
+            | Self::ClaudeDesktop
+            | Self::AntigravityDesktop
+            | Self::OpenCodeDesktop => None,
+        }
+    }
+
+    /// Vendor grouping for UI icon/logo selection.
+    pub fn vendor(self) -> AgentVendor {
+        match self {
+            Self::CodexDesktop | Self::CodexCli => AgentVendor::OpenAi,
+            Self::ClaudeDesktop | Self::ClaudeCodeCli => AgentVendor::Anthropic,
+            Self::AntigravityDesktop | Self::AntigravityCli => AgentVendor::Google,
+            Self::OpenCodeDesktop | Self::OpenCodeCli | Self::T3Code => AgentVendor::OpenSource,
+        }
+    }
+
+    /// Shared global [`McpSetupTarget`] corresponding to this agent, or `None` for agents that use
+    /// a per-app `--mcp-config` file (such as `ClaudeCodeCli`).
+    pub fn setup_target(self) -> Option<McpSetupTarget> {
+        match self {
+            Self::CodexDesktop | Self::CodexCli => Some(McpSetupTarget::Codex),
+            Self::ClaudeDesktop => Some(McpSetupTarget::ClaudeDesktop),
+            Self::AntigravityDesktop | Self::AntigravityCli => Some(McpSetupTarget::Antigravity),
+            Self::OpenCodeDesktop | Self::OpenCodeCli => Some(McpSetupTarget::OpenCode),
+            Self::T3Code => Some(McpSetupTarget::T3Code),
+            Self::ClaudeCodeCli => None,
+        }
+    }
 }
+
+/// Descriptor for one configurable CLI executable path row in a Settings → Agent screen.
+///
+/// Iterate [`CLI_PATH_SPECS`] to build settings rows automatically without hardcoding agent fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CliPathSpec {
+    /// Key stored in [`crate::CliPaths`] (matches [`ExternalAgentApp::cli_path_key`]).
+    pub key: &'static str,
+    /// Human-readable label for the settings row.
+    pub label: &'static str,
+    /// Short executable name shown in placeholder text (for example `"codex"` or `"agy"`).
+    pub executable_hint: &'static str,
+    /// Representative [`ExternalAgentApp`] using this CLI binary.
+    pub app: ExternalAgentApp,
+}
+
+/// Every configurable external agent CLI path in display order.
+pub const CLI_PATH_SPECS: &[CliPathSpec] = &[
+    CliPathSpec {
+        key: "codex",
+        label: "Codex CLI",
+        executable_hint: "codex",
+        app: ExternalAgentApp::CodexCli,
+    },
+    CliPathSpec {
+        key: "claude",
+        label: "Claude Code CLI",
+        executable_hint: "claude",
+        app: ExternalAgentApp::ClaudeCodeCli,
+    },
+    CliPathSpec {
+        key: "antigravity",
+        label: "Antigravity CLI",
+        executable_hint: "agy",
+        app: ExternalAgentApp::AntigravityCli,
+    },
+    CliPathSpec {
+        key: "opencode",
+        label: "OpenCode CLI",
+        executable_hint: "opencode",
+        app: ExternalAgentApp::OpenCodeCli,
+    },
+    CliPathSpec {
+        key: "t3",
+        label: "T3 Code CLI",
+        executable_hint: "t3",
+        app: ExternalAgentApp::T3Code,
+    },
+];
 
 /// Application-specific description of the stdio MCP server to register in external agents.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,7 +311,8 @@ pub enum McpRegistration {
 /// Distinct configuration-file targets managed by bulk MCP setup commands.
 ///
 /// Desktop and CLI frontends that share one config file appear once here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum McpSetupTarget {
     /// OpenAI Codex (`~/.codex/config.toml`, shared by Codex Desktop and Codex CLI).
@@ -136,7 +329,7 @@ pub enum McpSetupTarget {
 
 impl McpSetupTarget {
     /// Every supported setup target in display order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: &'static [Self] = &[
         Self::Codex,
         Self::ClaudeDesktop,
         Self::Antigravity,
@@ -704,6 +897,29 @@ pub fn resolve_opencode_server_name(config_path: Option<&Path>, spec: &McpServer
         }
     }
     spec.server_name.clone()
+}
+
+/// Resolves the active server key for `app` in `config_path`, preferring `spec.server_name` and
+/// falling back to any legacy alias present.
+pub fn resolve_server_name_for(
+    app: ExternalAgentApp,
+    config_path: Option<&Path>,
+    spec: &McpServerSpec,
+) -> String {
+    match app {
+        ExternalAgentApp::CodexDesktop | ExternalAgentApp::CodexCli => {
+            resolve_codex_server_name(config_path, spec)
+        }
+        ExternalAgentApp::AntigravityDesktop | ExternalAgentApp::AntigravityCli => {
+            resolve_antigravity_server_name(config_path, spec)
+        }
+        ExternalAgentApp::OpenCodeDesktop | ExternalAgentApp::OpenCodeCli => {
+            resolve_opencode_server_name(config_path, spec)
+        }
+        ExternalAgentApp::ClaudeDesktop
+        | ExternalAgentApp::ClaudeCodeCli
+        | ExternalAgentApp::T3Code => spec.server_name.clone(),
+    }
 }
 
 /// Builds a session-only Antigravity CLI `--settings` JSON object that auto-approves
@@ -1423,7 +1639,7 @@ mod tests {
         let real_spec = test_spec(&real_mcp.to_string_lossy());
         let broken_spec = test_spec(&broken_mcp.to_string_lossy());
 
-        for target in McpSetupTarget::ALL {
+        for &target in McpSetupTarget::ALL {
             let app = target.representative_app();
             let cfg = dir.path().join(format!("{}.cfg", target.slug()));
             assert_eq!(

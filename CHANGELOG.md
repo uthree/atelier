@@ -14,6 +14,25 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: data-driven external agent registry in `atelier-bridge`
+
+### Added
+
+- `atelier-bridge`:
+  - `ExternalAgentApp` and `McpSetupTarget` are now `#[non_exhaustive]` with slice-typed `ALL`
+    registries, plus `ExternalAgentApp::{desktop_apps, cli_apps, subagent_apps, slug, parse,
+    is_desktop, supports_subagent, cli_path_key, executable_hint, vendor, setup_target}` and
+    `AgentVendor` so applications can build menus, icon lookups and subagent pickers without
+    exhaustive per-agent `match`es.
+  - `CLI_PATH_SPECS` / `CliPathSpec` and map-backed `CliPaths` (`BTreeMap<String, String>`),
+    plus `find_cli_for` and `is_cli_available`, so Settings → Agent CLI path rows update
+    automatically when Atelier adds a new CLI agent.
+  - `resolve_server_name_for`, `prepare_interactive_launch` (`LaunchRequest` → `PreparedLaunch`)
+    and `prepare_subagent_launch` (`SubagentRequest` → `SubagentPlan`): single data-driven calls
+    that handle MCP registration, per-agent permission prep (Antigravity session settings,
+    OpenCode rules, Claude `--mcp-config`, Codex `-c` overrides) and plan construction with zero
+    per-agent branches in the host app.
+
 ## Unreleased: `atelier::workspace` 3-dock layout engine, dock switches and project tab bar (Rust & Web kit)
 
 ### Added

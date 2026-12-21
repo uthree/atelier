@@ -15,6 +15,8 @@ configuration manager, and launcher for Atelier creator tools.
   for Codex (TOML), Claude Desktop (macOS/Linux + Windows MSIX/Squirrel), Claude Code CLI
   (`--mcp-config`), Antigravity (v2 + legacy v1), OpenCode (v2 + legacy v1), and T3 Code, plus
   per-agent permission helpers derived from an app's `ToolSafetyCatalog`.
-- **`launcher`**: `LaunchPlan` (`OpenUrl`, `LaunchT3Code`, `SpawnTerminal`) and non-interactive
-  `SubagentPlan` builders, CLI binary discovery, RFC 3986 deep-link encoding, and cross-platform
-  terminal script generation.
+- **`launcher`**: Data-driven `ExternalAgentApp::ALL` / `CLI_PATH_SPECS` / `CliPaths`,
+  one-call `prepare_interactive_launch` and `prepare_subagent_launch`, `LaunchPlan` (`OpenUrl`,
+  `LaunchT3Code`, `SpawnTerminal`), `SubagentPlan`, generic `find_cli_for`, RFC 3986 deep-link
+  encoding, and cross-platform terminal script generation. Apps that iterate `ExternalAgentApp::ALL`
+  and `CLI_PATH_SPECS` gain newly added agents automatically on dependency upgrade.

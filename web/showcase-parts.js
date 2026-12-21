@@ -1,6 +1,6 @@
 // The parts taken from Auris Studio in December 2026, as the gpui example `studio_parts` shows
 // them: one card each, added to the showcase's component gallery.
-import { addableGroup, banner, chromaWheel, contextMenu, modeChip, openDialog, dropZone, hydrate, pathField, rating, runCost, serviceRow, spectrogram, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
+import { addableGroup, armLatch, banner, chromaWheel, contextMenu, modeChip, openDialog, dropZone, hydrate, pathField, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
 
 const gallery = document.querySelector('[data-view="components"] .gallery');
 
@@ -432,4 +432,90 @@ card("Run cost", (section) => {
     seconds += 1;
     live.update({ elapsed: seconds, output: 640 + (seconds - 42) * 12 });
   }, 1000);
+});
+
+// timeline: TimeAxis, TimelineRuler (BarsBeats / Timecode), TrackHeader and three-state Latch.
+card("Timeline", (section) => {
+  const axis = timeAxis({ pixelsPerUnit: 32, scrollUnits: 0 });
+  let mode = "bars";
+  let playhead = 6.0;
+  let selected = 1;
+  const tracks = [
+    { name: "Lead Vocal", subtitle: "Audio · 48 kHz", stripe: "var(--at-category-0)", mute: false, solo: false, armed: false },
+    { name: "Camera A", subtitle: "4K 30 fps", stripe: "var(--at-category-2)", mute: false, solo: true, armed: true },
+    { name: "Music Bed", subtitle: "Stereo bus", stripe: "var(--at-category-4)", mute: true, solo: false, armed: false },
+  ];
+  const toggleBar = document.createElement("div");
+  toggleBar.className = "row";
+  const formatSwitch = document.createElement("div");
+  formatSwitch.className = "at-segmented at-segmented--sm";
+  formatSwitch.innerHTML = `<button type="button" aria-pressed="true">Bars &amp; beats</button><button type="button">Timecode (30 fps)</button>`;
+  const readout = document.createElement("span");
+  readout.className = "at-muted";
+  readout.style.fontFamily = "var(--at-font-mono)";
+  toggleBar.append(formatSwitch, readout);
+
+  const root = document.createElement("div");
+  root.className = "at-timeline";
+  const top = document.createElement("div");
+  top.className = "at-timeline__top";
+  const corner = document.createElement("div");
+  corner.className = "at-timeline__corner";
+  corner.textContent = "Tracks";
+  const rulerEl = document.createElement("div");
+  top.append(corner, rulerEl);
+  const body = document.createElement("div");
+  body.className = "at-timeline__body";
+  const headersEl = document.createElement("div");
+  headersEl.className = "at-timeline__headers";
+  const lanesEl = document.createElement("div");
+  lanesEl.className = "at-timeline__lanes";
+  const headLine = document.createElement("div");
+  headLine.className = "at-timeline__playhead";
+  lanesEl.append(headLine);
+  body.append(headersEl, lanesEl);
+  root.append(top, body);
+
+  const currentFormat = () => (mode === "bars" ? timeFormats.barsBeats(4) : timeFormats.timecode(30));
+  const ruler = timelineRuler(rulerEl, {
+    axis,
+    format: currentFormat(),
+    playhead,
+    loopRange: [4, 12],
+    snapStep: 1,
+    onSeek: (unit) => {
+      playhead = unit;
+      redraw();
+    },
+  });
+  const redraw = () => {
+    const fmt = currentFormat();
+    readout.textContent = fmt.formatPosition(playhead);
+    ruler.update({ format: fmt, playhead });
+    headLine.style.left = `${axis.unitToX(playhead)}px`;
+    headersEl.replaceChildren(
+      ...tracks.map((track, idx) =>
+        trackHeader({
+          name: track.name,
+          subtitle: track.subtitle,
+          stripe: track.stripe,
+          selected: idx === selected,
+          onSelect: () => { selected = idx; redraw(); },
+          controls: [
+            { label: "M", state: track.mute ? "on" : "off", tone: "accent", onClick: () => { track.mute = !track.mute; redraw(); } },
+            { label: "S", state: track.solo ? "on" : "off", tone: "warning", onClick: () => { track.solo = !track.solo; redraw(); } },
+            { label: "R", state: armLatch(track.armed, idx === selected), tone: "danger", onClick: () => { track.armed = !track.armed; redraw(); } },
+          ],
+        }),
+      ),
+    );
+  };
+  formatSwitch.querySelectorAll("button").forEach((btn, idx) => {
+    btn.addEventListener("click", () => {
+      mode = idx === 0 ? "bars" : "timecode";
+      redraw();
+    });
+  });
+  section.append(toggleBar, root);
+  requestAnimationFrame(redraw);
 });

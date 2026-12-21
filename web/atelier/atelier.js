@@ -3724,3 +3724,213 @@ export function liveIndicator({ label = "", active = false, tone = "success", ac
   root.update();
   return root;
 }
+
+/// Adaptive ruler label stride matching `atelier::timeline::label_every`.
+export function labelEvery(majorWidth) {
+  if (majorWidth >= 44) return 1;
+  if (majorWidth >= 12) return 4;
+  return 16;
+}
+
+/// Three-state arm latch helper matching `atelier::timeline::arm_latch`.
+export function armLatch(armed, target) {
+  if (armed) return "on";
+  if (target) return "ready";
+  return "off";
+}
+
+/// Built-in time formats matching `BarsBeats`, `Timecode`, and `Seconds` in `atelier::timeline`.
+export const timeFormats = {
+  barsBeats(beatsPerBar = 4) {
+    const bpb = Math.max(1, Math.round(beatsPerBar));
+    return {
+      unitPerMajor: () => bpb,
+      formatMajor: (unit) => String(Math.floor(Math.max(0, unit) / bpb) + 1),
+      formatPosition: (unit) => {
+        const beats = Math.max(0, unit);
+        const bar = Math.floor(beats / bpb) + 1;
+        const rem = beats - (bar - 1) * bpb;
+        const beat = Math.floor(rem) + 1;
+        const sub = Math.floor((rem - Math.floor(rem)) * 4) + 1;
+        return `${bar}.${beat}.${sub}`;
+      },
+      majorLabelEvery: labelEvery,
+    };
+  },
+  timecode(fps = 30) {
+    const rate = Math.max(1, fps);
+    return {
+      unitPerMajor: () => 1,
+      formatMajor: (unit) => {
+        const total = Math.floor(Math.max(0, unit));
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+        return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+      },
+      formatPosition: (unit) => {
+        const totalFrames = Math.floor(Math.max(0, unit) * rate);
+        const fpsInt = Math.max(1, Math.round(rate));
+        const frames = totalFrames % fpsInt;
+        const totalSecs = Math.floor(totalFrames / fpsInt);
+        const s = totalSecs % 60;
+        const m = Math.floor(totalSecs / 60) % 60;
+        const h = Math.floor(totalSecs / 3600);
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${pad(h)}:${pad(m)}:${pad(s)}:${pad(frames)}`;
+      },
+      majorLabelEvery: (w) => (w >= 56 ? 1 : w >= 28 ? 2 : w >= 12 ? 5 : w >= 5 ? 15 : 60),
+    };
+  },
+  seconds() {
+    return {
+      unitPerMajor: () => 1,
+      formatMajor: (unit) => {
+        const total = Math.round(Math.max(0, unit));
+        if (total < 60) return `${total}s`;
+        return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+      },
+      formatPosition: (unit) => {
+        const secs = Math.max(0, unit);
+        const m = Math.floor(secs / 60);
+        const rem = secs - m * 60;
+        return m > 0 ? `${m}:${rem.toFixed(1).padStart(4, "0")}` : `${rem.toFixed(2)}s`;
+      },
+      majorLabelEvery: labelEvery,
+    };
+  },
+};
+
+/// Horizontal scroll/zoom geometry matching `atelier::timeline::TimeAxis`.
+export function timeAxis({ pixelsPerUnit = 48, scrollUnits = 0, min = 6, max = 720 } = {}) {
+  const state = {
+    pixelsPerUnit: Math.min(max, Math.max(min, pixelsPerUnit)),
+    scrollUnits: Math.max(0, scrollUnits),
+    min,
+    max,
+  };
+  return {
+    get pixelsPerUnit() { return state.pixelsPerUnit; },
+    get scrollUnits() { return state.scrollUnits; },
+    set scrollUnits(v) { state.scrollUnits = Math.max(0, v); },
+    unitToX: (unit) => (unit - state.scrollUnits) * state.pixelsPerUnit,
+    xToUnit: (x) => state.scrollUnits + x / state.pixelsPerUnit,
+    spanToWidth: (span) => span * state.pixelsPerUnit,
+    widthToSpan: (width) => width / state.pixelsPerUnit,
+    visibleRange: (width) => [state.scrollUnits, state.scrollUnits + width / state.pixelsPerUnit],
+    zoomBy(factor, anchorX = 0) {
+      const anchorUnit = state.scrollUnits + anchorX / state.pixelsPerUnit;
+      state.pixelsPerUnit = Math.min(state.max, Math.max(state.min, state.pixelsPerUnit * factor));
+      state.scrollUnits = Math.max(0, anchorUnit - anchorX / state.pixelsPerUnit);
+    },
+    zoomFraction: () => Math.min(1, Math.max(0, Math.log(state.pixelsPerUnit / state.min) / Math.log(state.max / state.min))),
+    setZoomFraction(fraction) {
+      const clamped = Math.min(1, Math.max(0, fraction));
+      state.pixelsPerUnit = state.min * Math.exp(clamped * Math.log(state.max / state.min));
+    },
+    scrollBy(deltaX) {
+      state.scrollUnits = Math.max(0, state.scrollUnits + deltaX / state.pixelsPerUnit);
+    },
+    majorTicks(format, width) {
+      const majorUnits = Math.max(1e-6, format.unitPerMajor());
+      const majorPx = majorUnits * state.pixelsPerUnit;
+      if (majorPx <= 0 || width <= 0) return [];
+      const stride = Math.max(1, (format.majorLabelEvery || labelEvery)(majorPx));
+      const [start, end] = [state.scrollUnits, state.scrollUnits + width / state.pixelsPerUnit];
+      const first = Math.floor(Math.max(0, start) / majorUnits);
+      const last = Math.ceil(Math.max(0, end) / majorUnits);
+      const out = [];
+      for (let i = first; i <= last; i++) {
+        const unit = i * majorUnits;
+        out.push({ unit, x: (unit - state.scrollUnits) * state.pixelsPerUnit, label: i % stride === 0 ? format.formatMajor(unit) : null });
+      }
+      return out;
+    },
+  };
+}
+
+/// Interactive timeline ruler matching `atelier::timeline::TimelineRuler`.
+export function timelineRuler(root, { axis, format = timeFormats.barsBeats(), playhead = null, loopRange = null, snapStep = null, onSeek } = {}) {
+  root.classList.add("at-ruler");
+  let state = { axis, format, playhead, loopRange, snapStep };
+  const draw = () => {
+    const width = root.clientWidth || 400;
+    const nodes = [];
+    if (state.loopRange && state.loopRange[1] > state.loopRange[0]) {
+      const x0 = Math.max(0, state.axis.unitToX(state.loopRange[0]));
+      const x1 = Math.min(width, state.axis.unitToX(state.loopRange[1]));
+      if (x1 > x0) {
+        const loop = element("div", "at-ruler__loop");
+        loop.style.left = `${x0}px`;
+        loop.style.width = `${x1 - x0}px`;
+        nodes.push(loop);
+      }
+    }
+    for (const tick of state.axis.majorTicks(state.format, width)) {
+      const el = element("div", "at-ruler__tick");
+      el.style.left = `${tick.x}px`;
+      if (tick.label != null) {
+        el.dataset.major = "";
+        el.append(element("span", "at-ruler__label", tick.label));
+      }
+      nodes.push(el);
+    }
+    if (state.playhead != null) {
+      const x = state.axis.unitToX(state.playhead);
+      if (x >= -6 && x <= width + 6) {
+        const head = element("div", "at-ruler__playhead");
+        head.style.left = `${x}px`;
+        nodes.push(head);
+      }
+    }
+    root.replaceChildren(...nodes);
+  };
+  root.addEventListener("pointerdown", (event) => {
+    if (!onSeek) return;
+    const rect = root.getBoundingClientRect();
+    let unit = Math.max(0, state.axis.xToUnit(event.clientX - rect.left));
+    if (state.snapStep) {
+      const nearest = Math.round(unit / state.snapStep) * state.snapStep;
+      unit = Math.max(0, rulerSnap(unit, nearest, state.axis.pixelsPerUnit, 8, state.snapStep * 0.5));
+    }
+    onSeek(unit);
+    root.dispatchEvent(new CustomEvent("atelier:timeline-seek", { bubbles: true, detail: { unit } }));
+  });
+  draw();
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      draw();
+    },
+  };
+}
+
+/// Track header row with colour stripe and three-state `Latch` buttons (`off` | `ready` | `on`).
+export function trackHeader({ name, subtitle, stripe, selected = false, controls = [], onSelect } = {}) {
+  const row = element("div", "at-track-header");
+  row.setAttribute("aria-selected", String(Boolean(selected)));
+  const bar = element("span", "at-track-header__stripe");
+  if (stripe) bar.style.setProperty("--_stripe", stripe);
+  const text = element("div", "at-track-header__text");
+  text.append(element("span", "at-track-header__name", name));
+  if (subtitle) text.append(element("span", "at-track-header__subtitle", subtitle));
+  row.append(bar, text);
+  if (controls.length) {
+    const box = element("div", "at-track-header__controls");
+    for (const ctrl of controls) {
+      const btn = element("button", "at-latch", ctrl.label);
+      btn.type = "button";
+      btn.dataset.state = ctrl.state || "off";
+      if (ctrl.tone) btn.dataset.tone = ctrl.tone;
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        ctrl.onClick?.(event);
+      });
+      box.append(btn);
+    }
+    row.append(box);
+  }
+  if (onSelect) row.addEventListener("click", () => onSelect());
+  return row;
+}

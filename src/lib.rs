@@ -79,6 +79,7 @@ mod table;
 pub mod terminal;
 mod text;
 mod theme;
+pub mod timeline;
 mod transport;
 pub mod viz;
 pub mod web;

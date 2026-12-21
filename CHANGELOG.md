@@ -14,6 +14,30 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: `atelier::timeline` generic timeline skeleton (Rust & Web kit)
+
+### Added
+
+- `atelier::timeline`: domain-agnostic timeline primitives for DAWs, video editors and animation tools:
+  - `TimeFormat` trait with built-in `BarsBeats`, `Timecode { fps }` (`HH:MM:SS:FF`) and `Seconds`,
+    plus `label_every` adaptive ruler label spacing.
+  - `TimeAxis`: horizontal scroll/zoom geometry (`unit_to_x`, `x_to_unit`, `span_to_width`,
+    `width_to_span`, `visible_range`, pointer-anchored `zoom_by`, logarithmic `zoom_fraction` /
+    `set_zoom_fraction`, `scroll_by`, `scroll_to_reveal`, `major_ticks`).
+  - `Latch` (`Off`, `Ready`, `On`), `arm_latch` and `LatchButton` for three-state track controls.
+  - `TimelineRuler` (major/minor ticks, adaptive labels, loop bar, playhead cap and bounded
+    click-to-seek via `gestures::ruler_snap`), `TrackHeader` (colour stripe, disclosure, controls,
+    trailing slot) and `TimelineViewport` (header column + ruler + lanes + playhead hairline +
+    `BackToPlayhead`).
+- Web kit (`web/`): matching `.at-timeline`, `.at-ruler`, `.at-track-header`, `.at-latch` styles,
+  `timeAxis`, `timeFormats`, `labelEvery`, `armLatch`, `timelineRuler`, `trackHeader` helpers,
+  and a `Timeline` card in `web/showcase-parts.js`.
+
+### Workarounds you can delete
+
+- Application-owned horizontal scroll/zoom geometry, ruler label stride and three-state track
+  header latch helpers (Auris: `ui/time_axis.rs`, `ui/ruler_spacing.rs`, `ui/track_latch.rs`).
+
 ## Unreleased: `atelier-bridge` crate for live MCP bridge & external coding-agent integration
 
 ### Added

@@ -14,6 +14,201 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: `atelier::workspace` 3-dock layout engine, dock switches and project tab bar (Rust & Web kit)
+
+### Added
+
+- `atelier::workspace`:
+  - `Dock` (`Left`, `Bottom`, `Right`), `DockConstraints`, `DockPanelState` and generic
+    `DockLayout<P>`: Zed/Auris-style three-dock layout enforcing at-most-one open docked panel
+    per edge, independent detached floating panels, directional divider resize (`resized`),
+    proportional narrow-viewport side shrinking (`side_widths`), bottom height clamping
+    (`bottom_height`), and deserialisation normalisation (`normalize_single_open_per_dock`).
+  - `DockSwitch` / `DockSwitches`: compact status-bar / chrome toggle icon strip for panels in
+    a dock.
+  - `ProjectTab` / `ProjectTabBar` (`PROJECT_TAB_BAR_HEIGHT`): horizontally scrollable
+    multi-document tab bar with active raised surface, unsaved-changes dot (`•`), per-tab close
+    button, trailing `+` button, and automatic hiding when `<= 1` tab is open.
+- Web kit (`web/`): matching `.at-dock-switches`, `.at-project-tabs`, `.at-project-tab` styles,
+  `sideWidths`, `bottomHeight`, `dockSwitches`, `projectTabBar` helpers, and a `Workspace` card
+  in `web/showcase-parts.js`.
+
+### Workarounds you can delete
+
+- Application-owned 3-dock placement state machine, divider resize math, proportional narrow-window
+  clamping, dock switch strip rendering and project tab bar chrome (Auris: `dock.rs` layout core,
+  `project_tabs.rs` tab bar rendering, `status_bar.rs` dock switches).
+
+## Unreleased: `atelier::timeline` generic timeline skeleton (Rust & Web kit)
+
+### Added
+
+- `atelier::timeline`: domain-agnostic timeline primitives for DAWs, video editors and animation tools:
+  - `TimeFormat` trait with built-in `BarsBeats`, `Timecode { fps }` (`HH:MM:SS:FF`) and `Seconds`,
+    plus `label_every` adaptive ruler label spacing.
+  - `TimeAxis`: horizontal scroll/zoom geometry (`unit_to_x`, `x_to_unit`, `span_to_width`,
+    `width_to_span`, `visible_range`, pointer-anchored `zoom_by`, logarithmic `zoom_fraction` /
+    `set_zoom_fraction`, `scroll_by`, `scroll_to_reveal`, `major_ticks`).
+  - `Latch` (`Off`, `Ready`, `On`), `arm_latch` and `LatchButton` for three-state track controls.
+  - `TimelineRuler` (major/minor ticks, adaptive labels, loop bar, playhead cap and bounded
+    click-to-seek via `gestures::ruler_snap`), `TrackHeader` (colour stripe, disclosure, controls,
+    trailing slot) and `TimelineViewport` (header column + ruler + lanes + playhead hairline +
+    `BackToPlayhead`).
+- Web kit (`web/`): matching `.at-timeline`, `.at-ruler`, `.at-track-header`, `.at-latch` styles,
+  `timeAxis`, `timeFormats`, `labelEvery`, `armLatch`, `timelineRuler`, `trackHeader` helpers,
+  and a `Timeline` card in `web/showcase-parts.js`.
+
+### Workarounds you can delete
+
+- Application-owned horizontal scroll/zoom geometry, ruler label stride and three-state track
+  header latch helpers (Auris: `ui/time_axis.rs`, `ui/ruler_spacing.rs`, `ui/track_latch.rs`).
+
+## Unreleased: `atelier-bridge` crate for live MCP bridge & external coding-agent integration
+
+### Added
+
+- `atelier-bridge` (`crates/atelier-bridge`): UI-independent crate providing:
+  - `wire`: `BridgeEndpoint` atomic discovery file (`write_to`, `read_from_for`, `remove_if_owned`),
+    256-bit OS CSPRNG `generate_token`, `constant_time_eq`, size-capped JSON-line framing
+    (`write_json_line` / `read_json_line`), generic `LoopbackServer<Req, Resp>` and `send_request`.
+  - `presence`: `PresenceTracker`, `PresenceSnapshot`, and `friendly_client_name` for tracking
+    connected external MCP clients with TTL expiry, internal-target filtering and active-burst
+    tracking (feeds directly into `atelier::LiveIndicator`).
+  - `mcp_setup`: external agent MCP config discovery, registration, inspection and stale-path
+    repair (`ensure_mcp_registered`, `inspect_mcp_registration_at`, `setup_external_mcp`) across
+    Codex (TOML), Claude Desktop (macOS/Linux + Windows MSIX/Squirrel), Claude Code CLI,
+    Antigravity (v2 + legacy v1), OpenCode (v2 + legacy v1) and T3 Code, plus `ToolSafetyCatalog`
+    and per-agent permission builders.
+  - `launcher`: `LaunchPlan` (`OpenUrl`, `LaunchT3Code`, `SpawnTerminal`), `SubagentPlan`,
+    `ReasoningEffort` CLI flag mapping, CLI binary discovery, RFC 3986 deep-link encoding and
+    PowerShell / POSIX terminal script generation.
+
+### Workarounds you can delete
+
+- Application-owned loopback bridge framing, endpoint discovery, constant-time bearer auth,
+  presence tracker, external MCP config patchers, and CLI launcher script generators
+  (Auris: `auris-toolbox/src/live_bridge.rs` wire helpers, `auris-session/src/external_mcp.rs`
+  config patchers, `auris-gpui/src/live_bridge.rs` accept loop & presence state,
+  `auris-gpui/src/external_agent.rs` launch plans & CLI discovery).
+
+## Unreleased: `atelier-tokens` crate and optional `terminal` PTY emulator feature
+
+### Added
+
+- `atelier-tokens` (`crates/atelier-tokens`, re-exported as `atelier::tokens`): zero-dependency
+  framework-independent design tokens (`ThemeTokens`, `Palette`, `TerminalPalette`, `Color`,
+  `Rgba`, `contrast`, `luminance`, `mix`, `lighten`, `ensure_contrast`, `ThemeTokens::touch`).
+  Desktop `atelier::Theme` now derives directly from `atelier-tokens` so desktop gpui, mobile
+  `gpui-mobile` frontends, web stylesheets and headless renderers share one palette.
+- `terminal` feature (`alacritty_terminal` + `portable-pty`): adds `atelier::terminal::PtySession`,
+  `TerminalView`, `TerminalPalette`, `non_text_keystroke_to_bytes`, `paste_bytes` and
+  `mouse_wheel_bytes` for embedding an interactive coding-agent CLI directly in a gpui view with
+  live `Colors::terminal` sync, Japanese/CJK IME (`EntityInputHandler`), geometric Unicode Block
+  Elements rendering, mouse selection, scrollback and desktop file-drop path insertion.
+- `atelier::terminal::format_dropped_path` (always available, zero extra dependencies).
+
+### Workarounds you can delete
+
+- Duplicated opaque Glass colour tables and WCAG luminance helpers kept for mobile GPUI ABIs
+  (Auris: `glass_palette.rs`, `luminance.rs`).
+- Application-owned `alacritty_terminal` + `portable-pty` view, PTY lifecycle and keystroke
+  encoding modules (Auris: `ui/agent_terminal/{pty,input,view}.rs`).
+
+## Unreleased: terminal palette & frame, touch density and pointer gestures
+
+### Added
+
+- `TerminalColors` (`Colors::terminal`): theme-derived background, foreground, cursor,
+  selection and 16-colour ANSI palette across Studio, Glass and Mono in light and dark, with
+  verified 4.5:1 contrast for chromatic ANSI slots.
+- `atelier::terminal`: `TerminalFrame` for wrapping an embedded CLI terminal with a compact
+  toolbar and focus border, plus `is_block_element`, `block_element_rects` and `cell_edge` for
+  pixel-snapped Unicode Block Elements (`U+2580..=U+259F`) rendering.
+- `Theme::touch()`: lifts control and row hit targets to touch minimums (44 px rows and medium
+  controls) for tablet and mobile GPUI surfaces.
+- `atelier::gestures`: `PointerPhase`, `TOUCH_TARGET_MIN`, `pinch_zoom_factor` and
+  `ruler_snap` for unified mouse/touch drag state machines and bounded ruler seek snapping.
+
+### Workarounds you can delete
+
+- Hard-coded terminal ANSI palettes and block-element geometry tables (Auris:
+  `ui/agent_terminal/view.rs`'s `is_block_element`, `block_element_rects`, `cell_edge`).
+- Duplicate mouse/touch drag phase enums and ruler seek snapping helpers (Auris:
+  `auris-mobile/src/gpui_pointer_input.rs`'s `Pointer`).
+
+### Web
+
+- `--at-term-bg`, `--at-term-fg`, `--at-term-cursor`, `--at-term-selection` and
+  `--at-term-ansi-0..15` tokens in `web/atelier/generated/tokens.css`, plus `terminalTheme()`,
+  `pinchZoomFactor()`, `rulerSnap()` and `.at-terminal`.
+
+## Unreleased: processing chains, run breakdowns, production reports and CLI icons
+
+### Added
+
+- `ChainList`, `ChainSlot` and `reorder_delta`: an ordered stack of processing slots (audio
+  effects, performance transforms, filter layers) with per-slot bypass, drag-and-drop
+  reordering, inline parameter disclosure and an optional trailing add slot.
+- `agent::TimingBreakdown`, `agent::ToolTiming` and `agent::format_timing`: extend
+  `agent::RunCost` with `.breakdown(..)` (model / tools / other shares) and
+  `.tool_timings(..)` (top tool durations sorted longest-first in the tooltip).
+- `agent::RunReport`, `agent::RunIssue`, `agent::RunIssueKind` and
+  `agent::format_failed_tools`: structured production reports on generated cards listing
+  substitutions, unmet requests and retried tool failures.
+- `IconName::Terminal`, `IconName::ExternalLink` and `IconName::Plug`.
+- `Strings::{timing_breakdown, production_report, unmet_request, substitution, failed_tools,
+  bypass, enable}` in English and Japanese.
+
+### Workarounds you can delete
+
+- Custom chain-slot reordering and inline disclosure wrappers (Auris: `ui/inspector.rs`'s
+  `reorder_delta` and inline slot cards).
+- Hand-built candidate timing breakdown rows and production-report issue blocks (Auris:
+  `ui/song_workshop.rs`'s timing breakdown and `song-production-report-*`).
+
+### Web
+
+- `chainList()`, `reorderDelta()`, `.at-chain`, `.at-chain__slot[data-open][data-bypassed]`.
+- `runCost({ breakdown, tools })`, `runReport({ title, issues, failedTools })`, `.at-run-report`.
+- `terminal`, `external-link` and `plug` icons in `web/atelier/generated/icons.js`.
+
+## Unreleased: scrolling dialogs, mono fonts, live indicators and isolated Antigravity profiles
+
+### Added
+
+- `LiveIndicator`: a compact status-bar pill for a live external connection (such as an MCP
+  client). Shows a `StatusDot` while idle and swaps to a `Spinner` in the active tone while
+  work is running, with a tooltip for connected client details.
+- `mono_font_for(Option<&str>)`, `Theme::with_ui_font(Option<&str>)` and
+  `Theme::with_mono_font(Option<&str>)`: override the interface or monospaced font family
+  while preserving platform CJK and emoji fallbacks. `atelier::web::theme_css` prepends
+  overridden families to `--at-font-ui` / `--at-font-mono`.
+- `atelier-agents`: Antigravity CLI (`agy`) now honours `AgentConfig::isolated` when
+  `AgentConfig::scratch` is set by writing an isolated `--gemini_dir` profile carrying only
+  non-secret provider-routing settings (`modelProvider`, `gcp`, `customModelsConfig`,
+  `useG1Credits`, `enableAdc`), scrubbing inherited `ANTIGRAVITY_*` / `AGY_*` / `GEMINI_HOME`
+  variables, and disabling background auto-update. `ProviderKind::locate` also checks standard
+  Homebrew and `%LOCALAPPDATA%\agy\bin` directories.
+
+### Changed
+
+- `Dialog` resolves its width against the viewport up front (preventing wrapped descriptions
+  from over-measuring height) and scrolls its body region with a `Scrollbar` while keeping the
+  title and footer actions visible.
+
+### Workarounds you can delete
+
+- Hand-built status-bar MCP connection pills (Auris: `ui/status_bar.rs`'s `live_mcp_readout`).
+- Custom `mono_font_for` fallback lists (Auris: `theme.rs`'s `mono_font_for`).
+- Hand-rolled scrolling modal wrappers kept only so tall settings dialogs keep their action
+  buttons in sight (Auris: `ui/root.rs`'s export dialog wrapper).
+
+### Web
+
+- `liveIndicator({ label, active, tone, activeTone, tooltip })` and `.at-live-indicator[data-active]`.
+- `openDialog` wraps its body, items, field and content in `.at-dialog__scroll.at-scroll` so
+  tall dialogs scroll only their body while keeping the title and footer pinned.
+
 ## Unreleased: run cost
 
 ### Added

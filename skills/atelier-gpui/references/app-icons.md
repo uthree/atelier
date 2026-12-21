@@ -26,7 +26,7 @@ current version, an element colour, `ship = true`) and run `python3 tools/app-ic
 `assets/app-icons/<slug>/`: `icon.svg` (+ `-medium`, `-small`), `icon-macos.svg`, `icon.icns`,
 `icon.ico`, `png/16…1024.png`, `symbolic.svg`, `title-bar.png` (and `icon-metal.svg` with `metal = true`).
 Number and version show from 128 px, the name from 256 px. Release builds draw the icon at
-their tag with the composite action `uthree/design-language/.github/actions/app-icon` (inputs
+their tag with the composite action `uthree/atelier/.github/actions/app-icon` (inputs
 `slug`, `version` defaulting to the tag, `out`; output `dir`) and package that folder; the
 committed files serve development builds. Construction (superellipse
 tile, Inter Display Bold at cap height 0.36 of the tile, 7:1 glyph contrast, Glass sheen and

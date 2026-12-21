@@ -1,0 +1,16 @@
+[package]
+name = "atelier-tokens"
+description = "UI-framework-independent design tokens, palettes, and contrast math for Atelier"
+version = "0.4.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/uthree/atelier"
+readme = "README.md"
+keywords = ["design-system", "tokens", "theme", "palette", "color"]
+categories = ["gui"]
+
+# Zero runtime dependencies: desktop gpui (`atelier`), mobile gpui (`gpui-mobile`), web CSS
+# generators, and headless renderers can all read one single source of truth without sharing a
+# UI framework ABI.
+[dependencies]

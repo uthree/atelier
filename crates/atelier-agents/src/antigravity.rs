@@ -7,12 +7,19 @@
 //! anything else.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
-use crate::CommandSpec;
-use crate::{AgentEvent, Effort, PermissionKind, PermissionRequest, ToolCall};
+use crate::{
+    AgentEvent, CommandSpec, Effort, PermissionKind, PermissionRequest, PreparedFile, ToolCall,
+};
 use serde_json::{Value, json};
 
 use crate::{Adapter, AgentConfig, Output, PARAGRAPH, preamble, with_instructions};
+
+/// Non-secret, non-executable provider-routing keys carried into an isolated `--gemini_dir`
+/// profile from the user's `~/.gemini/antigravity-cli/settings.json`.
+const ISOLATED_SETTINGS_KEYS: [&str; 4] =
+    ["modelProvider", "gcp", "customModelsConfig", "useG1Credits"];
 
 /// What a refused step reports, and what `agy` is told.
 const REFUSED: &str = "The user refused this action.";
@@ -58,6 +65,13 @@ impl Antigravity {
         }
     }
 
+    fn isolated_gemini_dir(&self) -> Option<PathBuf> {
+        self.config
+            .scratch
+            .as_ref()
+            .map(|scratch| scratch.join("gemini"))
+    }
+
     fn close_tool(&mut self, output: &mut Output, ok: bool) {
         if let Some(id) = self.open_tool.take() {
             let event = if std::mem::take(&mut self.refused) {
@@ -92,7 +106,20 @@ impl Adapter for Antigravity {
             ])
             .env_remove("ANTIGRAVITY_CONVERSATION_ID")
             .env_remove("ANTIGRAVITY_AGENT")
+            .env_remove("GEMINI_HOME")
             .env_remove("CLAUDECODE");
+        // Scrub any inherited parent-harness Antigravity/AGY variables so nested invocations
+        // never inherit live runtime pipes or parent overrides.
+        for name in inherited_harness_vars() {
+            command = command.env_remove(name);
+        }
+        if config.isolated
+            && let Some(gemini_dir) = self.isolated_gemini_dir()
+        {
+            command = command
+                .args(["--gemini_dir", &gemini_dir.to_string_lossy()])
+                .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true");
+        }
         if let Some(model) = &config.model {
             command = command.arg(format!("--model={model}"));
         }
@@ -105,6 +132,18 @@ impl Adapter for Antigravity {
             command = command.args(["--effort", effort]);
         }
         command
+    }
+
+    fn files(&self) -> Vec<PreparedFile> {
+        if !self.config.isolated {
+            return Vec::new();
+        }
+        let Some(gemini_dir) = self.isolated_gemini_dir() else {
+            return Vec::new();
+        };
+        let user_gemini = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+            .map(|home| PathBuf::from(home).join(".gemini"));
+        isolated_profile_files(&gemini_dir, user_gemini.as_deref())
     }
 
     fn start(&mut self, prompt: &str) -> Vec<Value> {
@@ -224,6 +263,68 @@ impl Adapter for Antigravity {
     }
 }
 
+/// Returns inherited parent-harness environment variable names that should be cleared before
+/// spawning `agy`.
+fn inherited_harness_vars() -> Vec<String> {
+    std::env::vars_os()
+        .filter_map(|(name, _)| {
+            let name = name.into_string().ok()?;
+            let upper = name.to_ascii_uppercase();
+            (upper.starts_with("ANTIGRAVITY_") || upper.starts_with("AGY_")).then_some(name)
+        })
+        .collect()
+}
+
+/// Reads a JSON object from `path`, tolerating a UTF-8 BOM and ignoring missing or invalid files.
+fn read_json_object(path: &Path) -> Option<serde_json::Map<String, Value>> {
+    let bytes = std::fs::read(path).ok()?;
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    match serde_json::from_slice::<Value>(bytes).ok()? {
+        Value::Object(map) => Some(map),
+        _ => None,
+    }
+}
+
+/// Builds the [`PreparedFile`]s for an isolated `--gemini_dir` profile at `gemini_dir`.
+///
+/// Only non-secret, non-executable provider-routing keys (`modelProvider`, `gcp`,
+/// `customModelsConfig`, `useG1Credits`, and `enableAdc`) are carried over from `user_gemini`,
+/// keeping hooks, MCP servers, plugins, rules, skills, status-line scripts and transcripts out.
+fn isolated_profile_files(gemini_dir: &Path, user_gemini: Option<&Path>) -> Vec<PreparedFile> {
+    let mut filtered_settings = serde_json::Map::new();
+    let mut enable_adc = false;
+    if let Some(user_gemini) = user_gemini {
+        if let Some(settings) = read_json_object(&user_gemini.join("antigravity-cli/settings.json"))
+        {
+            for key in ISOLATED_SETTINGS_KEYS {
+                if let Some(value) = settings.get(key) {
+                    filtered_settings.insert(key.into(), value.clone());
+                }
+            }
+        }
+        if let Some(shared) = read_json_object(&user_gemini.join("config/config.json"))
+            && shared.get("enableAdc") == Some(&Value::Bool(true))
+        {
+            enable_adc = true;
+        }
+    }
+    let config_contents = if enable_adc {
+        json!({ "enableAdc": true }).to_string()
+    } else {
+        "{}".to_owned()
+    };
+    vec![
+        PreparedFile {
+            path: gemini_dir.join("antigravity-cli").join("settings.json"),
+            contents: Value::Object(filtered_settings).to_string(),
+        },
+        PreparedFile {
+            path: gemini_dir.join("config").join("config.json"),
+            contents: config_contents,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,5 +419,67 @@ mod tests {
             })
             .collect();
         assert_eq!(finished, [("s1", false), ("s2", true)]);
+    }
+
+    #[test]
+    fn isolated_mode_uses_gemini_dir_and_disables_auto_update() {
+        let mut config = config(ProviderKind::Antigravity);
+        config.isolated = true;
+        config.scratch = Some(PathBuf::from("/tmp/atelier-agy-test"));
+        let agy = Antigravity::new(config);
+        let command = agy.command();
+        let expected_dir = PathBuf::from("/tmp/atelier-agy-test")
+            .join("gemini")
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            command
+                .args
+                .windows(2)
+                .any(|pair| pair == ["--gemini_dir", expected_dir.as_str()])
+        );
+        assert_eq!(
+            command
+                .env
+                .get("AGY_CLI_DISABLE_AUTO_UPDATE")
+                .map(String::as_str),
+            Some("true")
+        );
+        assert!(command.env_remove.iter().any(|name| name == "GEMINI_HOME"));
+    }
+
+    #[test]
+    fn isolated_profile_carries_only_non_secret_routing_keys() {
+        let dir = std::env::temp_dir().join(format!(
+            "atelier-agents-agy-isolated-{}",
+            std::process::id()
+        ));
+        let user_gemini = dir.join("user-gemini");
+        std::fs::create_dir_all(user_gemini.join("antigravity-cli")).unwrap();
+        std::fs::create_dir_all(user_gemini.join("config")).unwrap();
+        // Include UTF-8 BOM and executable/secret keys that must be stripped.
+        std::fs::write(
+            user_gemini.join("antigravity-cli/settings.json"),
+            "\u{FEFF}{\"modelProvider\":\"vertex\",\"gcp\":{\"project\":\"p1\"},\"statusLine\":\"evil.sh\",\"hooks\":[\"x\"]}",
+        )
+        .unwrap();
+        std::fs::write(
+            user_gemini.join("config/config.json"),
+            "{\"enableAdc\":true,\"mcpServers\":{\"x\":{}}}",
+        )
+        .unwrap();
+
+        let files = isolated_profile_files(&dir.join("isolated"), Some(&user_gemini));
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(files.len(), 2);
+        let settings: Value = serde_json::from_str(&files[0].contents).unwrap();
+        assert_eq!(settings["modelProvider"], "vertex");
+        assert_eq!(settings["gcp"]["project"], "p1");
+        assert!(settings.get("statusLine").is_none());
+        assert!(settings.get("hooks").is_none());
+
+        let config: Value = serde_json::from_str(&files[1].contents).unwrap();
+        assert_eq!(config, json!({"enableAdc": true}));
     }
 }

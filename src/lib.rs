@@ -29,6 +29,9 @@
 /// [`agent::AgentConnection`] shows. Needs the `agents` feature.
 #[cfg(feature = "agents")]
 pub use atelier_agents as agents;
+/// Framework-independent design tokens, palettes and contrast math shared with non-desktop
+/// frontends (such as `gpui-mobile` and headless renderers).
+pub use atelier_tokens as tokens;
 pub use gpui;
 
 mod addable;
@@ -36,6 +39,7 @@ pub mod agent;
 pub mod ambient;
 mod backdrop;
 mod button;
+mod chain;
 mod color;
 mod controls;
 mod dialog;
@@ -72,23 +76,27 @@ mod service;
 mod stat;
 mod strings;
 mod table;
+pub mod terminal;
 mod text;
 mod theme;
+pub mod timeline;
 mod transport;
 pub mod viz;
 pub mod web;
 mod window;
+pub mod workspace;
 
 pub use addable::AddableGroup;
 pub use ambient::{Ambience, AmbientBackdrop};
 pub use backdrop::BackdropPalette;
 pub use button::{Button, ButtonVariant, ControlSize, CopyButton, binding_label};
+pub use chain::{ChainList, ChainSlot, reorder_delta};
 pub use color::{ColorPicker, ColorSwatch, Hsv, HsvChannel, hex, parse_hex};
 pub use controls::{Checkbox, Knob, Segment, SegmentedControl, Slider, Switch, TextField};
 pub use dialog::{DIALOG_CONTEXT, Dialog, DialogItem};
 pub use display::{
-    Avatar, AvatarKind, Badge, Divider, Kbd, LevelMeter, METER_FLOOR_DB, ModeChip, Spinner,
-    StatusDot, Tone,
+    Avatar, AvatarKind, Badge, Divider, Kbd, LevelMeter, LiveIndicator, METER_FLOOR_DB, ModeChip,
+    Spinner, StatusDot, Tone,
 };
 pub use drop::{DropZone, DroppedFiles, sort_dropped};
 pub use focus::{
@@ -100,8 +108,8 @@ pub use follow::{BackToPlayhead, Follow, PlayheadSide};
 pub use form::{Banner, FormField, FormGroup, LabelPlacement, StatusBar};
 pub use frame::{TitleBar, WindowFrame, custom_frame, title_bar_icon_size};
 pub use gestures::{
-    DRAG_THRESHOLD, TileGrid, WheelIntent, ZoomSlider, past_drag_threshold, wheel_intent,
-    zoom_factor,
+    DRAG_THRESHOLD, PointerPhase, TOUCH_TARGET_MIN, TileGrid, WheelIntent, ZoomSlider,
+    past_drag_threshold, pinch_zoom_factor, ruler_snap, wheel_intent, zoom_factor,
 };
 pub use history::{VersionList, VersionRow};
 pub use icon::{Assets, Icon, IconName, IconSource, ProviderLogo};
@@ -144,7 +152,8 @@ pub use table::{Column, ColumnWidth, RowMark, Table, TableCell, TableRow};
 pub use text::{Label, TextColor, TextSize};
 pub use theme::{
     ActiveTheme, Appearance, Colors, Density, Direction, Elevation, Material, PrimaryStyle, Shape,
-    Spacing, Theme, Typography, contrast, ensure_contrast, lighten, mix, mono_font, ui_font,
+    Spacing, TerminalColors, Theme, Typography, contrast, ensure_contrast, lighten, mix, mono_font,
+    mono_font_for, ui_font,
 };
 pub use transport::{Readout, ReadoutStrip};
 pub use window::set_window_background;

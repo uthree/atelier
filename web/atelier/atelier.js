@@ -1416,7 +1416,8 @@ export function openDialog({ title, body, icon: iconName, tone = "warning", cont
   }
   heading.append(title);
   dialog.append(heading);
-  if (body) dialog.append(element("p", "at-dialog__body", body));
+  const scroll = element("div", "at-dialog__scroll at-scroll");
+  if (body) scroll.append(element("p", "at-dialog__body", body));
   if (items.length) {
     const list = element("ul", "at-dialog__list");
     for (const item of items) {
@@ -1428,7 +1429,7 @@ export function openDialog({ title, body, icon: iconName, tone = "warning", cont
       line.append(words);
       list.append(line);
     }
-    dialog.append(list);
+    scroll.append(list);
   }
   let input;
   let fieldError;
@@ -1444,9 +1445,10 @@ export function openDialog({ title, body, icon: iconName, tone = "warning", cont
     fieldError = element("div", "at-form-field__error");
     fieldError.hidden = true;
     wrap.append(label, box, fieldError);
-    dialog.append(wrap);
+    scroll.append(wrap);
   }
-  if (content) dialog.append(content);
+  if (content) scroll.append(content);
+  if (scroll.childNodes.length) dialog.append(scroll);
   const footer = element("div", "at-dialog__footer");
   const leading = actions.filter((action) => action.leading);
   const trailing = actions.filter((action) => !action.leading);
@@ -3466,22 +3468,579 @@ export function spectrogram(canvas, { rows = 96, columns = 180 } = {}) {
 }
 
 /// What a run cost, as `agent::RunCost` is in gpui: `runCost({ elapsed, running, input, output,
-/// labels })` makes `<span class="at-run-cost">1:24 · 14k tok</span>` with the split of tokens in
-/// its tooltip. `elapsed` is in seconds. Returns the element; `element.update({ elapsed,
-/// running, input, output })` moves it on.
-export function runCost({ elapsed = 0, running = false, input, output, labels = {} } = {}) {
+/// breakdown, tools, labels })` makes `<span class="at-run-cost">1:24 · 14k tok</span>` with the
+/// split of tokens and top tool timings in its tooltip, and an optional model/tools/other line.
+/// `elapsed` and breakdown/tool durations are in seconds. Returns the element; `element.update(..)`
+/// moves it on.
+export function runCost({ elapsed = 0, running = false, input, output, breakdown, tools = [], labels = {} } = {}) {
   const root = element("span", "at-run-cost");
+  const head = element("span", "at-run-cost__head");
+  const split = element("span", "at-run-cost__breakdown");
+  root.append(head);
   const exact = (count) => count.toLocaleString("en-US");
+  const fmtTiming = (sec) => (sec < 1 ? `${Math.round(sec * 1000)}ms` : sec < 60 ? `${sec.toFixed(1)}s` : formatElapsed(sec));
   root.update = (next = {}) => {
-    ({ elapsed = elapsed, running = running, input = input, output = output } = next);
+    ({ elapsed = elapsed, running = running, input = input, output = output, breakdown = breakdown, tools = tools } = next);
     let text = formatElapsed(elapsed);
     if (input != null && output != null) {
       text += ` · ${formatCount(input + output)} tok`;
-      root.dataset.tooltip = (labels.tokensInOut || "{} tokens in · {} out").replace("{}", exact(input)).replace("{}", exact(output));
     }
-    root.textContent = text;
+    const tips = [];
+    if (input != null && output != null) {
+      tips.push((labels.tokensInOut || "{} tokens in · {} out").replace("{}", exact(input)).replace("{}", exact(output)));
+    }
+    const sorted = [...(tools || [])].sort((a, b) => (b.elapsed || 0) - (a.elapsed || 0));
+    for (const entry of sorted.slice(0, 6)) {
+      tips.push(`${entry.name} ×${entry.calls ?? 1} · ${fmtTiming(entry.elapsed || 0)}`);
+    }
+    if (tips.length) root.dataset.tooltip = tips.join("\n");
+    else delete root.dataset.tooltip;
+    head.textContent = text;
+    if (breakdown) {
+      const m = breakdown.model || 0;
+      const t = breakdown.tools || 0;
+      const o = breakdown.other ?? Math.max(0, (breakdown.total ?? elapsed) - m - t);
+      const total = m + t + o;
+      if (total > 0) {
+        const names = labels.timingBreakdown || ["Model", "Tools", "Other"];
+        const parts = [m, t, o].map((d, i) => `${names[i]} ${fmtTiming(d)} (${Math.round((d * 100) / total)}%)`);
+        split.textContent = parts.join(" · ");
+        if (!split.parentNode) root.append(split);
+      } else if (split.parentNode) {
+        split.remove();
+      }
+    } else if (split.parentNode) {
+      split.remove();
+    }
     root.toggleAttribute("data-running", running);
   };
   root.update();
   return root;
+}
+
+/// Structured production report for a generated card, as `agent::RunReport` is in gpui:
+/// `runReport({ title, issues, failedTools, labels })` where each issue is
+/// `{ kind: "unmet" | "substituted", requested, actual, reason }` and each failed tool is
+/// `{ name, count }`. Returns an element (empty when there is nothing to report).
+export function runReport({ title, issues = [], failedTools = [], labels = {} } = {}) {
+  const root = element("div", "at-run-report");
+  const failures = failedTools.filter((t) => (t.count || 0) > 0);
+  if (!issues.length && !failures.length) {
+    root.hidden = true;
+    return root;
+  }
+  const hasUnmet = issues.some((issue) => issue.kind === "unmet");
+  root.toggleAttribute("data-unmet", hasUnmet);
+  const head = element("div", "at-run-report__head");
+  head.append(icon(hasUnmet ? "alert" : "info"), title || labels.productionReport || "Production report");
+  root.append(head);
+  if (issues.length) {
+    const list = element("div", "at-run-report__issues");
+    for (const issue of issues) {
+      const unmet = issue.kind === "unmet";
+      const row = element("div", "at-run-report__issue");
+      row.dataset.kind = unmet ? "unmet" : "substituted";
+      const tag = unmet ? labels.unmet || "Unmet" : labels.substitution || "Substitution";
+      row.append(icon(unmet ? "alert" : "info"), `${tag} · ${issue.requested} → ${issue.actual} (${issue.reason})`);
+      list.append(row);
+    }
+    root.append(list);
+  }
+  if (failures.length) {
+    const summary = failures.map((t) => `${t.name} ×${t.count}`).join(", ");
+    root.append(element("div", "at-run-report__failed", `${labels.failedTools || "Tool retries"} · ${summary}`));
+  }
+  return root;
+}
+
+/// Computes the signed index delta to move `held` onto `over` (or the end when `over == null`),
+/// matching `atelier::reorder_delta`.
+export function reorderDelta(chain, held, over) {
+  const from = chain.indexOf(held);
+  if (from < 0) return null;
+  const to = over == null ? chain.length - 1 : chain.indexOf(over);
+  if (to < 0 || to === from) return null;
+  return to - from;
+}
+
+/// Ordered processing slots with per-slot bypass, drag-and-drop reorder and inline disclosure,
+/// as `ChainList` / `ChainSlot` are in gpui.
+export function chainList(root, { slots = [], addLabel, empty, onToggleOpen, onToggleEnabled, onReorder, onAdd, labels = {} } = {}) {
+  root.classList.add("at-chain");
+  let dragged = null;
+  const render = (next = {}) => {
+    ({ slots = slots, addLabel = addLabel, empty = empty } = next);
+    const nodes = [];
+    const indices = slots.map((_, i) => i);
+    slots.forEach((slot, index) => {
+      const card = element("div", "at-chain__slot");
+      card.toggleAttribute("data-open", Boolean(slot.open));
+      card.toggleAttribute("data-bypassed", slot.enabled === false);
+      if (onReorder) {
+        card.draggable = true;
+        card.addEventListener("dragstart", (event) => {
+          dragged = index;
+          event.dataTransfer?.setData("text/plain", String(index));
+        });
+        card.addEventListener("dragover", (event) => {
+          if (dragged == null || dragged === index) return;
+          event.preventDefault();
+          card.setAttribute("data-drop-over", "");
+        });
+        card.addEventListener("dragleave", () => card.removeAttribute("data-drop-over"));
+        card.addEventListener("drop", (event) => {
+          event.preventDefault();
+          card.removeAttribute("data-drop-over");
+          if (dragged == null) return;
+          const delta = reorderDelta(indices, dragged, index);
+          const from = dragged;
+          dragged = null;
+          if (delta != null) {
+            onReorder(from, delta);
+            root.dispatchEvent(new CustomEvent("atelier:chain-reorder", { bubbles: true, detail: { from, delta } }));
+          }
+        });
+        card.addEventListener("dragend", () => (dragged = null));
+      }
+      const header = element("div", "at-chain__header");
+      if (onToggleEnabled) {
+        const bypass = element("button", "at-chain__bypass");
+        bypass.type = "button";
+        bypass.dataset.tooltip = slot.enabled === false ? labels.enable || "Enable" : labels.bypass || "Bypass";
+        bypass.append(element("span", "at-chain__bypass-dot"));
+        bypass.addEventListener("click", (event) => {
+          event.stopPropagation();
+          onToggleEnabled(index, slot.enabled === false);
+        });
+        header.append(bypass);
+      }
+      const toggle = element("button", "at-chain__toggle");
+      toggle.type = "button";
+      toggle.setAttribute("aria-expanded", String(Boolean(slot.open)));
+      toggle.append(icon("chevron-right"), element("span", "at-chain__name", slot.label));
+      toggle.addEventListener("click", () => onToggleOpen?.(index, !slot.open));
+      header.append(toggle);
+      if (slot.actions) header.append(...slot.actions);
+      card.append(header);
+      if (slot.open && slot.body) {
+        const body = element("div", "at-chain__body");
+        body.append(typeof slot.body === "string" ? document.createTextNode(slot.body) : slot.body);
+        card.append(body);
+      }
+      nodes.push(card);
+    });
+    if (!slots.length && empty) nodes.push(element("p", "at-chain__empty", empty));
+    if (onAdd) {
+      const addWrap = element("div", "at-chain__add");
+      const btn = element("button", "at-button at-button--ghost at-button--sm at-button--full");
+      btn.type = "button";
+      btn.append(icon("plus"), addLabel || labels.add || "Add");
+      btn.addEventListener("click", () => onAdd());
+      addWrap.append(btn);
+      if (onReorder) {
+        addWrap.addEventListener("dragover", (event) => {
+          if (dragged == null) return;
+          event.preventDefault();
+          addWrap.setAttribute("data-drop-over", "");
+        });
+        addWrap.addEventListener("dragleave", () => addWrap.removeAttribute("data-drop-over"));
+        addWrap.addEventListener("drop", (event) => {
+          event.preventDefault();
+          addWrap.removeAttribute("data-drop-over");
+          if (dragged == null) return;
+          const delta = reorderDelta(indices, dragged, null);
+          const from = dragged;
+          dragged = null;
+          if (delta != null) {
+            onReorder(from, delta);
+            root.dispatchEvent(new CustomEvent("atelier:chain-reorder", { bubbles: true, detail: { from, delta } }));
+          }
+        });
+      }
+      nodes.push(addWrap);
+    }
+    root.replaceChildren(...nodes);
+  };
+  render();
+  return { update: render };
+}
+
+/// Reads the active theme's terminal palette (`--at-term-*` custom properties) as an object
+/// compatible with xterm.js `ITheme` and other web terminal renderers.
+export function terminalTheme(node = document.documentElement) {
+  const style = getComputedStyle(node);
+  const read = (name) => style.getPropertyValue(`--at-term-${name}`).trim();
+  const names = [
+    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    "brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite",
+  ];
+  const out = {
+    background: read("bg"),
+    foreground: read("fg"),
+    cursor: read("cursor"),
+    selectionBackground: read("selection"),
+  };
+  names.forEach((name, index) => {
+    out[name] = read(`ansi-${index}`);
+  });
+  return out;
+}
+
+/// Smooth two-finger pinch zoom multiplier from consecutive finger spans, matching
+/// `atelier::gestures::pinch_zoom_factor`.
+export function pinchZoomFactor(previousSpan, currentSpan) {
+  if (!Number.isFinite(previousSpan) || !Number.isFinite(currentSpan) || previousSpan <= 1 || currentSpan <= 1) return null;
+  const ratio = currentSpan / previousSpan;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+}
+
+/// Snaps `value` onto `anchor` within `tolerancePx` pixels capped at `maxUnits`, matching
+/// `atelier::gestures::ruler_snap`.
+export function rulerSnap(value, anchor, pixelsPerUnit, tolerancePx, maxUnits) {
+  if (!Number.isFinite(pixelsPerUnit) || pixelsPerUnit <= 0 || maxUnits <= 0) return value;
+  const limit = Math.min(Math.max(0, tolerancePx) / pixelsPerUnit, maxUnits);
+  return Math.abs(value - anchor) <= limit ? anchor : value;
+}
+
+/// A compact status-bar pill for a live external connection (such as an MCP client), as
+/// `LiveIndicator` is in gpui: `liveIndicator({ label, active, tone, activeTone, tooltip })`.
+/// Returns the element with `element.update({ label, active, tooltip })`.
+export function liveIndicator({ label = "", active = false, tone = "success", activeTone = "accent", tooltip } = {}) {
+  const root = element("span", "at-live-indicator");
+  root.dataset.tone = tone;
+  root.dataset.activeTone = activeTone;
+  const dot = element("span", "at-live-indicator__dot");
+  const spinner = icon("spinner");
+  spinner.classList.add("at-live-indicator__spinner", "at-spinner");
+  const text = element("span", "at-live-indicator__label");
+  root.append(dot, spinner, text);
+  root.update = (next = {}) => {
+    ({ label = label, active = active, tooltip = tooltip } = next);
+    text.textContent = label;
+    root.toggleAttribute("data-active", Boolean(active));
+    if (tooltip) root.dataset.tooltip = tooltip;
+    else delete root.dataset.tooltip;
+  };
+  root.update();
+  return root;
+}
+
+/// Adaptive ruler label stride matching `atelier::timeline::label_every`.
+export function labelEvery(majorWidth) {
+  if (majorWidth >= 44) return 1;
+  if (majorWidth >= 12) return 4;
+  return 16;
+}
+
+/// Three-state arm latch helper matching `atelier::timeline::arm_latch`.
+export function armLatch(armed, target) {
+  if (armed) return "on";
+  if (target) return "ready";
+  return "off";
+}
+
+/// Built-in time formats matching `BarsBeats`, `Timecode`, and `Seconds` in `atelier::timeline`.
+export const timeFormats = {
+  barsBeats(beatsPerBar = 4) {
+    const bpb = Math.max(1, Math.round(beatsPerBar));
+    return {
+      unitPerMajor: () => bpb,
+      formatMajor: (unit) => String(Math.floor(Math.max(0, unit) / bpb) + 1),
+      formatPosition: (unit) => {
+        const beats = Math.max(0, unit);
+        const bar = Math.floor(beats / bpb) + 1;
+        const rem = beats - (bar - 1) * bpb;
+        const beat = Math.floor(rem) + 1;
+        const sub = Math.floor((rem - Math.floor(rem)) * 4) + 1;
+        return `${bar}.${beat}.${sub}`;
+      },
+      majorLabelEvery: labelEvery,
+    };
+  },
+  timecode(fps = 30) {
+    const rate = Math.max(1, fps);
+    return {
+      unitPerMajor: () => 1,
+      formatMajor: (unit) => {
+        const total = Math.floor(Math.max(0, unit));
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const pad = (n) => String(n).padStart(2, "0");
+        return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+      },
+      formatPosition: (unit) => {
+        const totalFrames = Math.floor(Math.max(0, unit) * rate);
+        const fpsInt = Math.max(1, Math.round(rate));
+        const frames = totalFrames % fpsInt;
+        const totalSecs = Math.floor(totalFrames / fpsInt);
+        const s = totalSecs % 60;
+        const m = Math.floor(totalSecs / 60) % 60;
+        const h = Math.floor(totalSecs / 3600);
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${pad(h)}:${pad(m)}:${pad(s)}:${pad(frames)}`;
+      },
+      majorLabelEvery: (w) => (w >= 56 ? 1 : w >= 28 ? 2 : w >= 12 ? 5 : w >= 5 ? 15 : 60),
+    };
+  },
+  seconds() {
+    return {
+      unitPerMajor: () => 1,
+      formatMajor: (unit) => {
+        const total = Math.round(Math.max(0, unit));
+        if (total < 60) return `${total}s`;
+        return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+      },
+      formatPosition: (unit) => {
+        const secs = Math.max(0, unit);
+        const m = Math.floor(secs / 60);
+        const rem = secs - m * 60;
+        return m > 0 ? `${m}:${rem.toFixed(1).padStart(4, "0")}` : `${rem.toFixed(2)}s`;
+      },
+      majorLabelEvery: labelEvery,
+    };
+  },
+};
+
+/// Horizontal scroll/zoom geometry matching `atelier::timeline::TimeAxis`.
+export function timeAxis({ pixelsPerUnit = 48, scrollUnits = 0, min = 6, max = 720 } = {}) {
+  const state = {
+    pixelsPerUnit: Math.min(max, Math.max(min, pixelsPerUnit)),
+    scrollUnits: Math.max(0, scrollUnits),
+    min,
+    max,
+  };
+  return {
+    get pixelsPerUnit() { return state.pixelsPerUnit; },
+    get scrollUnits() { return state.scrollUnits; },
+    set scrollUnits(v) { state.scrollUnits = Math.max(0, v); },
+    unitToX: (unit) => (unit - state.scrollUnits) * state.pixelsPerUnit,
+    xToUnit: (x) => state.scrollUnits + x / state.pixelsPerUnit,
+    spanToWidth: (span) => span * state.pixelsPerUnit,
+    widthToSpan: (width) => width / state.pixelsPerUnit,
+    visibleRange: (width) => [state.scrollUnits, state.scrollUnits + width / state.pixelsPerUnit],
+    zoomBy(factor, anchorX = 0) {
+      const anchorUnit = state.scrollUnits + anchorX / state.pixelsPerUnit;
+      state.pixelsPerUnit = Math.min(state.max, Math.max(state.min, state.pixelsPerUnit * factor));
+      state.scrollUnits = Math.max(0, anchorUnit - anchorX / state.pixelsPerUnit);
+    },
+    zoomFraction: () => Math.min(1, Math.max(0, Math.log(state.pixelsPerUnit / state.min) / Math.log(state.max / state.min))),
+    setZoomFraction(fraction) {
+      const clamped = Math.min(1, Math.max(0, fraction));
+      state.pixelsPerUnit = state.min * Math.exp(clamped * Math.log(state.max / state.min));
+    },
+    scrollBy(deltaX) {
+      state.scrollUnits = Math.max(0, state.scrollUnits + deltaX / state.pixelsPerUnit);
+    },
+    majorTicks(format, width) {
+      const majorUnits = Math.max(1e-6, format.unitPerMajor());
+      const majorPx = majorUnits * state.pixelsPerUnit;
+      if (majorPx <= 0 || width <= 0) return [];
+      const stride = Math.max(1, (format.majorLabelEvery || labelEvery)(majorPx));
+      const [start, end] = [state.scrollUnits, state.scrollUnits + width / state.pixelsPerUnit];
+      const first = Math.floor(Math.max(0, start) / majorUnits);
+      const last = Math.ceil(Math.max(0, end) / majorUnits);
+      const out = [];
+      for (let i = first; i <= last; i++) {
+        const unit = i * majorUnits;
+        out.push({ unit, x: (unit - state.scrollUnits) * state.pixelsPerUnit, label: i % stride === 0 ? format.formatMajor(unit) : null });
+      }
+      return out;
+    },
+  };
+}
+
+/// Interactive timeline ruler matching `atelier::timeline::TimelineRuler`.
+export function timelineRuler(root, { axis, format = timeFormats.barsBeats(), playhead = null, loopRange = null, snapStep = null, onSeek } = {}) {
+  root.classList.add("at-ruler");
+  let state = { axis, format, playhead, loopRange, snapStep };
+  const draw = () => {
+    const width = root.clientWidth || 400;
+    const nodes = [];
+    if (state.loopRange && state.loopRange[1] > state.loopRange[0]) {
+      const x0 = Math.max(0, state.axis.unitToX(state.loopRange[0]));
+      const x1 = Math.min(width, state.axis.unitToX(state.loopRange[1]));
+      if (x1 > x0) {
+        const loop = element("div", "at-ruler__loop");
+        loop.style.left = `${x0}px`;
+        loop.style.width = `${x1 - x0}px`;
+        nodes.push(loop);
+      }
+    }
+    for (const tick of state.axis.majorTicks(state.format, width)) {
+      const el = element("div", "at-ruler__tick");
+      el.style.left = `${tick.x}px`;
+      if (tick.label != null) {
+        el.dataset.major = "";
+        el.append(element("span", "at-ruler__label", tick.label));
+      }
+      nodes.push(el);
+    }
+    if (state.playhead != null) {
+      const x = state.axis.unitToX(state.playhead);
+      if (x >= -6 && x <= width + 6) {
+        const head = element("div", "at-ruler__playhead");
+        head.style.left = `${x}px`;
+        nodes.push(head);
+      }
+    }
+    root.replaceChildren(...nodes);
+  };
+  root.addEventListener("pointerdown", (event) => {
+    if (!onSeek) return;
+    const rect = root.getBoundingClientRect();
+    let unit = Math.max(0, state.axis.xToUnit(event.clientX - rect.left));
+    if (state.snapStep) {
+      const nearest = Math.round(unit / state.snapStep) * state.snapStep;
+      unit = Math.max(0, rulerSnap(unit, nearest, state.axis.pixelsPerUnit, 8, state.snapStep * 0.5));
+    }
+    onSeek(unit);
+    root.dispatchEvent(new CustomEvent("atelier:timeline-seek", { bubbles: true, detail: { unit } }));
+  });
+  draw();
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      draw();
+    },
+  };
+}
+
+/// Track header row with colour stripe and three-state `Latch` buttons (`off` | `ready` | `on`).
+export function trackHeader({ name, subtitle, stripe, selected = false, controls = [], onSelect } = {}) {
+  const row = element("div", "at-track-header");
+  row.setAttribute("aria-selected", String(Boolean(selected)));
+  const bar = element("span", "at-track-header__stripe");
+  if (stripe) bar.style.setProperty("--_stripe", stripe);
+  const text = element("div", "at-track-header__text");
+  text.append(element("span", "at-track-header__name", name));
+  if (subtitle) text.append(element("span", "at-track-header__subtitle", subtitle));
+  row.append(bar, text);
+  if (controls.length) {
+    const box = element("div", "at-track-header__controls");
+    for (const ctrl of controls) {
+      const btn = element("button", "at-latch", ctrl.label);
+      btn.type = "button";
+      btn.dataset.state = ctrl.state || "off";
+      if (ctrl.tone) btn.dataset.tone = ctrl.tone;
+      btn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        ctrl.onClick?.(event);
+      });
+      box.append(btn);
+    }
+    row.append(box);
+  }
+  if (onSelect) row.addEventListener("click", () => onSelect());
+  return row;
+}
+
+/// Proportional narrow-viewport side-dock width clamping matching
+/// `atelier::workspace::DockConstraints::side_widths`.
+export function sideWidths([askedLeft, askedRight], viewport, keep) {
+  const total = askedLeft + askedRight;
+  const room = Math.max(0, viewport - keep);
+  if (total <= room || total <= 0) return [askedLeft, askedRight];
+  const left = Math.floor((room * askedLeft) / total);
+  return [left, room - left];
+}
+
+/// Bottom-dock height clamping matching `atelier::workspace::DockConstraints::bottom_height`.
+export function bottomHeight(asked, viewport, chrome, minCenter = 140) {
+  return Math.min(asked, Math.max(0, viewport - chrome - minCenter));
+}
+
+/// Compact row of icon switches for toggling docked workspace panels, matching
+/// `atelier::workspace::DockSwitches`.
+export function dockSwitches(root, { switches = [], onToggle } = {}) {
+  root.classList.add("at-dock-switches");
+  let items = switches;
+  const draw = () => {
+    const nodes = items.map((sw) => {
+      const btn = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(Boolean(sw.active)));
+      btn.disabled = Boolean(sw.disabled);
+      if (sw.tooltip) btn.dataset.tooltip = sw.tooltip;
+      if (sw.shortcut) btn.dataset.shortcut = sw.shortcut;
+      btn.append(icon(sw.icon));
+      btn.addEventListener("click", () => {
+        sw.onClick?.();
+        onToggle?.(sw.id);
+        root.dispatchEvent(new CustomEvent("atelier:dock-toggle", { bubbles: true, detail: { id: sw.id } }));
+      });
+      return btn;
+    });
+    root.replaceChildren(...nodes);
+  };
+  draw();
+  return {
+    update(next) {
+      items = next;
+      draw();
+    },
+  };
+}
+
+/// Multi-document tab strip with horizontal scrolling, dirty dot (`•`), per-tab close button, and
+/// trailing `+` button, matching `atelier::workspace::ProjectTabBar`.
+export function projectTabBar(root, { tabs = [], hideWhenSingle = true, onSelect, onClose, onNew, labels = {} } = {}) {
+  root.classList.add("at-project-tabs");
+  let state = { tabs, hideWhenSingle };
+  const draw = () => {
+    const visible = !state.hideWhenSingle || state.tabs.length > 1;
+    root.hidden = !visible;
+    if (!visible) {
+      root.replaceChildren();
+      return;
+    }
+    const list = element("div", "at-project-tabs__list");
+    list.setAttribute("role", "tablist");
+    for (const tab of state.tabs) {
+      const item = element("div", "at-project-tab");
+      item.setAttribute("role", "tab");
+      item.setAttribute("aria-selected", String(Boolean(tab.active)));
+      const select = element("button", "at-project-tab__select", tab.dirty ? `${tab.title} •` : tab.title);
+      select.type = "button";
+      if (tab.tooltip) select.dataset.tooltip = tab.tooltip;
+      select.addEventListener("click", () => {
+        onSelect?.(tab.id);
+        root.dispatchEvent(new CustomEvent("atelier:tab-select", { bubbles: true, detail: { id: tab.id } }));
+      });
+      item.append(select);
+      if (onClose) {
+        const close = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+        close.type = "button";
+        close.dataset.tooltip = labels.closeTab || "Close tab";
+        close.append(icon("close", { size: 12 }));
+        close.addEventListener("click", (event) => {
+          event.stopPropagation();
+          onClose(tab.id);
+          root.dispatchEvent(new CustomEvent("atelier:tab-close", { bubbles: true, detail: { id: tab.id } }));
+        });
+        item.append(close);
+      }
+      list.append(item);
+    }
+    const children = [list];
+    if (onNew) {
+      const add = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+      add.type = "button";
+      add.dataset.tooltip = labels.newTab || "New project";
+      add.append(icon("plus", { size: 13 }));
+      add.addEventListener("click", () => {
+        onNew();
+        root.dispatchEvent(new CustomEvent("atelier:tab-new", { bubbles: true }));
+      });
+      children.push(add);
+    }
+    root.replaceChildren(...children);
+  };
+  draw();
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      draw();
+    },
+  };
 }

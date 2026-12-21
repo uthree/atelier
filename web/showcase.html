@@ -268,6 +268,17 @@ Remember to print the stems at 48 kHz.</textarea></span>
                 <span class="at-small at-muted" id="dialog-answer">Answers show here.</span>
               </div>
 
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Processing chain</h3><span class="at-small at-muted">Drag to reorder</span></div>
+                <div id="chain-demo"></div>
+              </div>
+
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Run cost and report</h3></div>
+                <div id="run-cost-demo"></div>
+                <div id="run-report-demo"></div>
+              </div>
+
               <div class="at-card at-card--padded" style="grid-column: 1 / -1">
                 <div class="at-section-header"><h3 class="at-heading">Log</h3><span class="at-small at-muted">Drag across the lines and copy: one record to a line.</span></div>
                 <div id="log" style="max-height: 160px; overflow: auto"></div>
@@ -360,12 +371,12 @@ Remember to print the stems at 48 kHz.</textarea></span>
       </div>
 
       <footer class="at-status-bar at-chrome">
-        <span>Auto mode</span><span>Context 38 %</span><span class="at-spacer"></span><span class="at-badge at-badge--warning">1 waiting</span>
+        <span>Auto mode</span><span>Context 38 %</span><span class="at-spacer"></span><span id="live-mcp-slot"></span><span class="at-badge at-badge--warning">1 waiting</span>
       </footer>
     </div>
 
     <script type="module">
-      import { activity, approvalDialog, changedFiles, chat, colorPicker, colorSwatch, completionKeys, completions, conversationList, growLines, follow, hydrate, icon, meterPosition, setMeter, inlineEdit, keybindings, logView, table, messageQueue, nodeCanvas, openDialog, permissionPicker, planView, preferences, setTheme, theme } from "./atelier/atelier.js";
+      import { activity, approvalDialog, chainList, changedFiles, chat, colorPicker, colorSwatch, completionKeys, completions, conversationList, growLines, follow, hydrate, icon, liveIndicator, meterPosition, runCost, runReport, setMeter, inlineEdit, keybindings, logView, table, messageQueue, nodeCanvas, openDialog, permissionPicker, planView, preferences, setTheme, theme } from "./atelier/atelier.js";
       import { AmbientBackdrop, AMBIENCES } from "./atelier/ambient.js";
 
       const params = new URLSearchParams(location.search);
@@ -384,6 +395,67 @@ Remember to print the stems at 48 kHz.</textarea></span>
       };
       hydrate();
       sync();
+
+      const liveMcp = liveIndicator({
+        label: "MCP · Claude Code",
+        active: false,
+        tooltip: "Connected via live bridge: Claude Code (click to toggle active state)",
+      });
+      let liveBusy = false;
+      liveMcp.style.cursor = "pointer";
+      liveMcp.addEventListener("click", () => {
+        liveBusy = !liveBusy;
+        liveMcp.update({ active: liveBusy });
+      });
+      document.getElementById("live-mcp-slot")?.replaceWith(liveMcp);
+
+      const chainSlots = [
+        { label: "EQ · 3-Band", enabled: true, open: true, body: "High shelf +2.5 dB · Low cut 80 Hz" },
+        { label: "Compressor", enabled: true, open: false, body: "Ratio 3:1 · Attack 12 ms" },
+        { label: "Plate Reverb", enabled: false, open: false, body: "Decay 1.8 s · Mix 18%" },
+      ];
+      const chainDemo = chainList(document.getElementById("chain-demo"), {
+        slots: chainSlots,
+        addLabel: "Add effect…",
+        onToggleOpen: (index, open) => {
+          chainSlots[index].open = open;
+          chainDemo.update({ slots: chainSlots });
+        },
+        onToggleEnabled: (index, enabled) => {
+          chainSlots[index].enabled = enabled;
+          chainDemo.update({ slots: chainSlots });
+        },
+        onReorder: (from, delta) => {
+          const [moved] = chainSlots.splice(from, 1);
+          chainSlots.splice(from + delta, 0, moved);
+          chainDemo.update({ slots: chainSlots });
+        },
+        onAdd: () => {
+          chainSlots.push({ label: `Delay ${chainSlots.length + 1}`, enabled: true, open: false, body: "Time 1/8 · Feedback 25%" });
+          chainDemo.update({ slots: chainSlots });
+        },
+      });
+      document.getElementById("run-cost-demo")?.append(
+        runCost({
+          elapsed: 84,
+          input: 12040,
+          output: 1960,
+          breakdown: { model: 52, tools: 24, other: 8 },
+          tools: [
+            { name: "normalize_mix", calls: 2, elapsed: 14.2 },
+            { name: "edit_notes", calls: 6, elapsed: 9.8 },
+          ],
+        }),
+      );
+      document.getElementById("run-report-demo")?.append(
+        runReport({
+          issues: [
+            { kind: "substituted", requested: "Solo violin", actual: "String ensemble", reason: "No solo preset installed" },
+            { kind: "unmet", requested: "Japanese vocal lead", actual: "Instrumental guide", reason: "Voice engine offline" },
+          ],
+          failedTools: [{ name: "search_instruments", count: 2 }],
+        }),
+      );
 
       // An event list: notes, a controller and a bend, the second note sounding.
       const events = [

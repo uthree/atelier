@@ -169,8 +169,9 @@ pub struct AgentConfig {
     pub fast: Option<bool>,
     /// Ignore the user's own CLI setup for this run where the CLI allows it: hooks, plugins,
     /// skills, slash commands, memories, project instruction files and configured MCP servers
-    /// (Claude Code, and Codex but for MCP servers). For an application that defines the
-    /// agent's whole environment itself.
+    /// (Claude Code, Codex except MCP servers, and Antigravity CLI when [`AgentConfig::scratch`]
+    /// is set via `--gemini_dir`). For an application that defines the agent's whole environment
+    /// itself.
     pub isolated: bool,
     /// A private directory for [`PreparedFile`]s, which keep secrets out of the process list.
     /// Without one, Claude Code is handed its MCP configuration and system prompt as arguments.

@@ -14,7 +14,7 @@ Atelier is used straight from this repository, pinned to a release tag:
 ```toml
 [dependencies]
 gpui = "=0.2.2"
-atelier = { git = "https://github.com/uthree/design-language", tag = "v0.4.0" }
+atelier = { git = "https://github.com/uthree/atelier", tag = "v0.4.0" }
 ```
 
 ```rust
@@ -30,7 +30,10 @@ use atelier::agent::Composer; // specialised parts stay in their modules: agent,
 - **Same gpui.** Atelier pins gpui `=0.2.2`; depend on the same version, or use
   `atelier::gpui`, which is always the one Atelier was built with.
 - **Features.** `agents` adds `AgentConnection` and `AgentFeed`, which run a coding-agent CLI
-  through `atelier-agents` and show it in a `ChatView`. `gpu` (on by default) shades the liquid metal, the ambient backdrops and the 3-D
+  through `atelier-agents` and show it in a `ChatView`. `terminal` adds `terminal::PtySession`
+  and `terminal::TerminalView` (`alacritty_terminal` + `portable-pty`) for embedding an
+  interactive coding-agent CLI directly in a panel with Japanese/CJK IME and live theme sync.
+  `gpu` (on by default) shades the liquid metal, the ambient backdrops and the 3-D
   plots with wgpu. An application that shows none of them, or wants a smaller build, can turn it
   off with `default-features = false`; those parts then draw on the CPU, exactly as they do on a
   machine without a GPU. `runtime-shaders` turns on gpui's `runtime_shaders`, so the app builds
@@ -39,8 +42,8 @@ use atelier::agent::Composer; // specialised parts stay in their modules: agent,
   dependency line, in the application's `.cargo/config.toml` or `Cargo.toml`:
 
   ```toml
-  [patch."https://github.com/uthree/design-language"]
-  atelier = { path = "../design-language" }
+  [patch."https://github.com/uthree/atelier"]
+  atelier = { path = "../atelier" }
   ```
 
 Atelier is not on crates.io: gpui itself has no stable release there yet, and a crate with a git
@@ -74,6 +77,17 @@ For an application's own words, `atelier-i18n` keeps them in one TOML file per l
 compiles them into the binary, with a missing translation failing the build; it has no gpui
 either, so a command-line tool can share the table. See
 [crates/atelier-i18n](crates/atelier-i18n/README.md).
+
+For mobile GPUI frontends (such as `gpui-mobile`), headless renderers or tools that do not share
+the desktop `gpui` ABI, `atelier-tokens` provides the complete palette, WCAG contrast math,
+terminal ANSI colours, spacing, radii and touch density with zero dependencies. See
+[crates/atelier-tokens](crates/atelier-tokens/README.md).
+
+For live MCP bridges between a desktop creator app and external coding agents (Codex, Claude
+Desktop, Claude Code CLI, Antigravity, OpenCode and T3 Code), `atelier-bridge` provides the
+loopback TCP wire protocol, atomic endpoint discovery, client presence tracking, MCP config
+registration/repair, and cross-platform agent launching with no UI dependency. See
+[crates/atelier-bridge](crates/atelier-bridge/README.md).
 
 For a browser or a Tauri webview, [`web/`](web/README.md) carries the same themes, components and
 ambient backdrops as CSS, a little JavaScript and WebGPU, with the tokens written from the Rust

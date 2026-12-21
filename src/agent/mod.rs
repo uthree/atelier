@@ -28,6 +28,7 @@ mod effort;
 mod label;
 mod panel;
 mod queue;
+mod report;
 #[cfg(feature = "agents")]
 mod runner;
 mod transcript;
@@ -40,11 +41,12 @@ pub use choice::{Choice, ChoiceCard};
 pub use code::{CodeBlock, DiffBlock, DiffLine};
 pub use composer::{AskBar, Composer, ContextChip, SuggestionChip};
 pub use conversations::{Conversation, ConversationList};
-pub use cost::{RunCost, format_exact};
+pub use cost::{RunCost, TimingBreakdown, ToolTiming, format_exact, format_timing};
 pub use effort::{EffortButton, EffortPicker};
 pub use label::AgentLabel;
 pub use panel::{AgentPanel, AgentToggle, ConversationRow};
 pub use queue::{MessageQueue, QueuedMessage};
+pub use report::{RunIssue, RunIssueKind, RunReport, format_failed_tools};
 #[cfg(feature = "agents")]
 pub use runner::{AgentConnection, AgentFeed, usage_limit, usage_meter};
 pub use transcript::{

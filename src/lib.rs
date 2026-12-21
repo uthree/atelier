@@ -84,6 +84,7 @@ mod transport;
 pub mod viz;
 pub mod web;
 mod window;
+pub mod workspace;
 
 pub use addable::AddableGroup;
 pub use ambient::{Ambience, AmbientBackdrop};

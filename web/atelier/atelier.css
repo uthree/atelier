@@ -4392,3 +4392,78 @@ canvas.at-spectrogram {
   border-color: var(--_latch);
   color: var(--at-on-accent);
 }
+
+/* workspace: DockSwitches and ProjectTabBar */
+.at-dock-switches {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--at-space-xxs);
+}
+
+.at-project-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--at-space-xs);
+  height: 32px;
+  padding: 0 var(--at-space-sm);
+  background: var(--at-sunken);
+  border-bottom: 1px solid var(--at-separator);
+}
+
+.at-project-tabs[hidden] {
+  display: none;
+}
+
+.at-project-tabs__list {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--at-space-xxs);
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.at-project-tabs__list::-webkit-scrollbar {
+  display: none;
+}
+
+.at-project-tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--at-space-xxs);
+  height: 24px;
+  padding: 0 var(--at-space-xxs) 0 var(--at-space-sm);
+  border-radius: var(--at-radius-sm);
+  background: transparent;
+}
+
+.at-project-tab:hover {
+  background: var(--at-hover);
+}
+
+.at-project-tab[aria-selected="true"] {
+  background: var(--at-elevated);
+}
+
+.at-project-tab__select {
+  max-width: 192px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--at-text-muted);
+  font-family: var(--at-font-ui);
+  font-size: var(--at-size-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.at-project-tab[aria-selected="true"] .at-project-tab__select {
+  color: var(--at-text);
+}

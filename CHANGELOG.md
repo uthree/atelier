@@ -14,6 +14,31 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: `atelier::workspace` 3-dock layout engine, dock switches and project tab bar (Rust & Web kit)
+
+### Added
+
+- `atelier::workspace`:
+  - `Dock` (`Left`, `Bottom`, `Right`), `DockConstraints`, `DockPanelState` and generic
+    `DockLayout<P>`: Zed/Auris-style three-dock layout enforcing at-most-one open docked panel
+    per edge, independent detached floating panels, directional divider resize (`resized`),
+    proportional narrow-viewport side shrinking (`side_widths`), bottom height clamping
+    (`bottom_height`), and deserialisation normalisation (`normalize_single_open_per_dock`).
+  - `DockSwitch` / `DockSwitches`: compact status-bar / chrome toggle icon strip for panels in
+    a dock.
+  - `ProjectTab` / `ProjectTabBar` (`PROJECT_TAB_BAR_HEIGHT`): horizontally scrollable
+    multi-document tab bar with active raised surface, unsaved-changes dot (`•`), per-tab close
+    button, trailing `+` button, and automatic hiding when `<= 1` tab is open.
+- Web kit (`web/`): matching `.at-dock-switches`, `.at-project-tabs`, `.at-project-tab` styles,
+  `sideWidths`, `bottomHeight`, `dockSwitches`, `projectTabBar` helpers, and a `Workspace` card
+  in `web/showcase-parts.js`.
+
+### Workarounds you can delete
+
+- Application-owned 3-dock placement state machine, divider resize math, proportional narrow-window
+  clamping, dock switch strip rendering and project tab bar chrome (Auris: `dock.rs` layout core,
+  `project_tabs.rs` tab bar rendering, `status_bar.rs` dock switches).
+
 ## Unreleased: `atelier::timeline` generic timeline skeleton (Rust & Web kit)
 
 ### Added

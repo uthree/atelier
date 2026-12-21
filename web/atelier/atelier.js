@@ -3934,3 +3934,113 @@ export function trackHeader({ name, subtitle, stripe, selected = false, controls
   if (onSelect) row.addEventListener("click", () => onSelect());
   return row;
 }
+
+/// Proportional narrow-viewport side-dock width clamping matching
+/// `atelier::workspace::DockConstraints::side_widths`.
+export function sideWidths([askedLeft, askedRight], viewport, keep) {
+  const total = askedLeft + askedRight;
+  const room = Math.max(0, viewport - keep);
+  if (total <= room || total <= 0) return [askedLeft, askedRight];
+  const left = Math.floor((room * askedLeft) / total);
+  return [left, room - left];
+}
+
+/// Bottom-dock height clamping matching `atelier::workspace::DockConstraints::bottom_height`.
+export function bottomHeight(asked, viewport, chrome, minCenter = 140) {
+  return Math.min(asked, Math.max(0, viewport - chrome - minCenter));
+}
+
+/// Compact row of icon switches for toggling docked workspace panels, matching
+/// `atelier::workspace::DockSwitches`.
+export function dockSwitches(root, { switches = [], onToggle } = {}) {
+  root.classList.add("at-dock-switches");
+  let items = switches;
+  const draw = () => {
+    const nodes = items.map((sw) => {
+      const btn = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(Boolean(sw.active)));
+      btn.disabled = Boolean(sw.disabled);
+      if (sw.tooltip) btn.dataset.tooltip = sw.tooltip;
+      if (sw.shortcut) btn.dataset.shortcut = sw.shortcut;
+      btn.append(icon(sw.icon));
+      btn.addEventListener("click", () => {
+        sw.onClick?.();
+        onToggle?.(sw.id);
+        root.dispatchEvent(new CustomEvent("atelier:dock-toggle", { bubbles: true, detail: { id: sw.id } }));
+      });
+      return btn;
+    });
+    root.replaceChildren(...nodes);
+  };
+  draw();
+  return {
+    update(next) {
+      items = next;
+      draw();
+    },
+  };
+}
+
+/// Multi-document tab strip with horizontal scrolling, dirty dot (`•`), per-tab close button, and
+/// trailing `+` button, matching `atelier::workspace::ProjectTabBar`.
+export function projectTabBar(root, { tabs = [], hideWhenSingle = true, onSelect, onClose, onNew, labels = {} } = {}) {
+  root.classList.add("at-project-tabs");
+  let state = { tabs, hideWhenSingle };
+  const draw = () => {
+    const visible = !state.hideWhenSingle || state.tabs.length > 1;
+    root.hidden = !visible;
+    if (!visible) {
+      root.replaceChildren();
+      return;
+    }
+    const list = element("div", "at-project-tabs__list");
+    list.setAttribute("role", "tablist");
+    for (const tab of state.tabs) {
+      const item = element("div", "at-project-tab");
+      item.setAttribute("role", "tab");
+      item.setAttribute("aria-selected", String(Boolean(tab.active)));
+      const select = element("button", "at-project-tab__select", tab.dirty ? `${tab.title} •` : tab.title);
+      select.type = "button";
+      if (tab.tooltip) select.dataset.tooltip = tab.tooltip;
+      select.addEventListener("click", () => {
+        onSelect?.(tab.id);
+        root.dispatchEvent(new CustomEvent("atelier:tab-select", { bubbles: true, detail: { id: tab.id } }));
+      });
+      item.append(select);
+      if (onClose) {
+        const close = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+        close.type = "button";
+        close.dataset.tooltip = labels.closeTab || "Close tab";
+        close.append(icon("close", { size: 12 }));
+        close.addEventListener("click", (event) => {
+          event.stopPropagation();
+          onClose(tab.id);
+          root.dispatchEvent(new CustomEvent("atelier:tab-close", { bubbles: true, detail: { id: tab.id } }));
+        });
+        item.append(close);
+      }
+      list.append(item);
+    }
+    const children = [list];
+    if (onNew) {
+      const add = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+      add.type = "button";
+      add.dataset.tooltip = labels.newTab || "New project";
+      add.append(icon("plus", { size: 13 }));
+      add.addEventListener("click", () => {
+        onNew();
+        root.dispatchEvent(new CustomEvent("atelier:tab-new", { bubbles: true }));
+      });
+      children.push(add);
+    }
+    root.replaceChildren(...children);
+  };
+  draw();
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      draw();
+    },
+  };
+}

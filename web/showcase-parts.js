@@ -1,6 +1,6 @@
 // The parts taken from Auris Studio in December 2026, as the gpui example `studio_parts` shows
 // them: one card each, added to the showcase's component gallery.
-import { addableGroup, armLatch, banner, chromaWheel, contextMenu, modeChip, openDialog, dropZone, hydrate, pathField, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
+import { addableGroup, armLatch, banner, chromaWheel, contextMenu, dockSwitches, modeChip, openDialog, dropZone, hydrate, pathField, projectTabBar, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
 
 const gallery = document.querySelector('[data-view="components"] .gallery');
 
@@ -518,4 +518,61 @@ card("Timeline", (section) => {
   });
   section.append(toggleBar, root);
   requestAnimationFrame(redraw);
+});
+
+// workspace: ProjectTabBar and DockSwitches.
+card("Workspace", (section) => {
+  let nextId = 3;
+  let tabs = [
+    { id: "p1", title: "Opening Theme", dirty: true, active: true, tooltip: "/projects/Opening Theme.auris" },
+    { id: "p2", title: "Trailer Cut v2", dirty: false, active: false, tooltip: "/projects/Trailer Cut v2.cut" },
+  ];
+  let openDock = { left: "library", bottom: "editor", right: "agent" };
+  const tabsEl = document.createElement("div");
+  const switchesEl = document.createElement("div");
+  const statusEl = document.createElement("p");
+  statusEl.className = "at-muted";
+
+  const redraw = () => {
+    tabBar.update({ tabs, hideWhenSingle: false });
+    switches.update([
+      { id: "library", icon: "folder", tooltip: "Library (Left)", active: openDock.left === "library" },
+      { id: "editor", icon: "waveform", tooltip: "Editor (Bottom)", active: openDock.bottom === "editor" },
+      { id: "terminal", icon: "terminal", tooltip: "Terminal (Bottom)", active: openDock.bottom === "terminal" },
+      { id: "agent", icon: "sparkles", tooltip: "Agent (Right)", active: openDock.right === "agent" },
+    ]);
+    statusEl.textContent = `Open docks — Left: ${openDock.left || "closed"} · Bottom: ${openDock.bottom || "closed"} · Right: ${openDock.right || "closed"}`;
+  };
+
+  const tabBar = projectTabBar(tabsEl, {
+    tabs,
+    hideWhenSingle: false,
+    onSelect: (id) => {
+      tabs = tabs.map((t) => ({ ...t, active: t.id === id }));
+      redraw();
+    },
+    onClose: (id) => {
+      if (tabs.length <= 1) return;
+      tabs = tabs.filter((t) => t.id !== id);
+      if (!tabs.some((t) => t.active)) tabs[0].active = true;
+      redraw();
+    },
+    onNew: () => {
+      const id = `p${nextId++}`;
+      tabs = tabs.map((t) => ({ ...t, active: false })).concat({ id, title: `Untitled ${nextId - 1}`, dirty: false, active: true });
+      redraw();
+    },
+  });
+
+  const switches = dockSwitches(switchesEl, {
+    switches: [],
+    onToggle: (id) => {
+      const edge = id === "library" ? "left" : id === "agent" ? "right" : "bottom";
+      openDock[edge] = openDock[edge] === id ? null : id;
+      redraw();
+    },
+  });
+
+  redraw();
+  section.append(tabsEl, switchesEl, statusEl);
 });

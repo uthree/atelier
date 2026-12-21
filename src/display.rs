@@ -673,3 +673,120 @@ impl RenderOnce for ModeChip {
         .when_some(self.on_reset, |chip, handler| chip.on_click(handler))
     }
 }
+
+/// A compact pill for a status bar that shows a live external connection — such as an external
+/// coding agent bridged over MCP — and whether it is currently working.
+///
+/// Hide it when nothing is connected so the status bar stays quiet during ordinary offline work.
+/// Idle connections pair a [`StatusDot`] with the client name or count; active work swaps the dot
+/// for a [`Spinner`] and lifts the label into the active tone, so state is never colour alone.
+///
+/// ```ignore
+/// live_connection.map(|conn| {
+///     LiveIndicator::new("live-mcp", conn.label())
+///         .active(conn.busy)
+///         .tooltip(conn.tooltip())
+/// })
+/// ```
+#[derive(IntoElement)]
+pub struct LiveIndicator {
+    id: ElementId,
+    label: SharedString,
+    active: bool,
+    tone: Tone,
+    active_tone: Tone,
+    tooltip: Option<SharedString>,
+    max_width: Pixels,
+}
+
+impl LiveIndicator {
+    /// A live connection indicator labelled `label` (for example `"MCP · Claude Code"` or
+    /// `"MCP (2)"`).
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            active: false,
+            tone: Tone::Success,
+            active_tone: Tone::Accent,
+            tooltip: None,
+            max_width: px(180.),
+        }
+    }
+
+    /// Whether a request or tool call is running right now; swaps the dot for a [`Spinner`].
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    /// Tone of the idle dot; defaults to [`Tone::Success`].
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    /// Tone of the spinner and label while [`LiveIndicator::active`] is true; defaults to
+    /// [`Tone::Accent`].
+    pub fn active_tone(mut self, tone: Tone) -> Self {
+        self.active_tone = tone;
+        self
+    }
+
+    /// Tooltip listing the connected clients or what the connection is doing.
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// Maximum pill width before truncating the label; 180 px by default.
+    pub fn max_width(mut self, max_width: Pixels) -> Self {
+        self.max_width = max_width;
+        self
+    }
+}
+
+impl RenderOnce for LiveIndicator {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let idle_color = self.tone.colors(theme).0;
+        let active_color = self.active_tone.colors(theme).0;
+        let height = theme.typography.size_xs + theme.spacing.sm;
+        let radius = if theme.shape.capsule_controls {
+            height / 2.
+        } else {
+            theme.shape.radius_xs
+        };
+        let marker = if self.active {
+            Spinner::new((self.id.clone(), "spinner"))
+                .size(px(10.))
+                .color(active_color)
+                .into_any_element()
+        } else {
+            StatusDot::new(idle_color).size(px(6.)).into_any_element()
+        };
+        let text_color = if self.active {
+            active_color
+        } else {
+            theme.colors.text_muted
+        };
+        crate::focus::selector(div().id(self.id.clone()), &self.id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme.spacing.xs)
+            .h(height)
+            .max_w(self.max_width)
+            .px(theme.spacing.sm - theme.spacing.xxs)
+            .rounded(radius)
+            .bg(theme.colors.sunken)
+            .text_size(theme.typography.size_xs)
+            .font_weight(theme.typography.label_weight)
+            .text_color(text_color)
+            .child(marker)
+            .child(div().min_w_0().truncate().child(self.label))
+            .when_some(self.tooltip, |pill, tip| {
+                pill.tooltip(move |window, cx| crate::Tooltip::new(tip.clone()).build(window, cx))
+            })
+    }
+}

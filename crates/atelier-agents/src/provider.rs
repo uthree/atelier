@@ -48,19 +48,22 @@ impl ProviderKind {
         }
     }
 
-    /// Where the CLI's executable is on this machine: on `PATH`, or in `~/.local/bin`, where
-    /// Claude Code's and Antigravity's installers put it. On Windows only a native `.exe`
-    /// counts, never an npm `.cmd` shim, which cannot carry a JSON stream through `cmd.exe`.
+    /// Where the CLI's executable is on this machine: on `PATH`, in standard platform
+    /// directories (Homebrew on macOS, `%LOCALAPPDATA%\agy\bin` for Antigravity on Windows), or
+    /// in `~/.local/bin`, where Claude Code's and Antigravity's installers put it. On Windows
+    /// only a native `.exe` counts, never an npm `.cmd` shim, which cannot carry a JSON stream
+    /// through `cmd.exe`.
     pub fn locate(self) -> Option<PathBuf> {
         find_on_path(self.executable()).or_else(|| {
-            let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
             let name = if cfg!(windows) {
                 format!("{}.exe", self.executable())
             } else {
                 self.executable().to_owned()
             };
-            Some(PathBuf::from(home).join(".local").join("bin").join(name))
-                .filter(|path| path.is_file())
+            fallback_directories(self)
+                .into_iter()
+                .map(|dir| dir.join(&name))
+                .find(|path| path.is_file())
         })
     }
 
@@ -186,6 +189,26 @@ fn find_on_path(program: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .map(|directory| directory.join(&name))
         .find(|path| path.is_file())
+}
+
+/// Platform directories checked when a CLI is not on `PATH` (for example GUI apps launched from
+/// Finder on macOS, or installers that place binaries under `%LOCALAPPDATA%` / `~/.local/bin`).
+fn fallback_directories(provider: ProviderKind) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if cfg!(target_os = "macos") {
+        dirs.push(PathBuf::from("/opt/homebrew/bin"));
+        dirs.push(PathBuf::from("/usr/local/bin"));
+    }
+    if cfg!(windows)
+        && provider == ProviderKind::Antigravity
+        && let Some(local_app_data) = std::env::var_os("LOCALAPPDATA")
+    {
+        dirs.push(PathBuf::from(local_app_data).join("agy").join("bin"));
+    }
+    if let Some(home) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }) {
+        dirs.push(PathBuf::from(home).join(".local").join("bin"));
+    }
+    dirs
 }
 
 /// Reasoning effort requested of a model that supports it.

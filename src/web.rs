@@ -264,8 +264,22 @@ pub fn theme_css(theme: &Theme) -> String {
     }
 
     let typography = &theme.typography;
-    put("font-ui", UI_FONT.into());
-    put("font-mono", MONO_FONT.into());
+    put(
+        "font-ui",
+        font_stack(
+            &typography.ui.family,
+            &crate::theme::ui_font(None).family,
+            UI_FONT,
+        ),
+    );
+    put(
+        "font-mono",
+        font_stack(
+            &typography.mono.family,
+            &crate::theme::mono_font().family,
+            MONO_FONT,
+        ),
+    );
     for (name, size) in [
         ("size-xs", typography.size_xs),
         ("size-sm", typography.size_sm),
@@ -345,6 +359,16 @@ fn pixels(value: f32) -> String {
 
 fn weight(weight: FontWeight) -> String {
     trim(weight.0)
+}
+
+/// Prepends an overridden font family onto the web font stack, leaving the default stack untouched
+/// when the theme uses the platform default family.
+fn font_stack(chosen: &str, platform_default: &str, web_default: &str) -> String {
+    if chosen == platform_default || chosen.trim().is_empty() {
+        return web_default.to_owned();
+    }
+    let escaped = chosen.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{escaped}\", {web_default}")
 }
 
 /// A number with at most three decimals and no trailing zeros.
@@ -482,6 +506,12 @@ mod tests {
             assert!(css.contains(&format!("[data-theme=\"{}\"]", theme_id(&theme))));
         }
         assert!(css.contains(":root"));
+    }
+
+    #[test]
+    fn custom_mono_font_prepends_to_css_stack() {
+        let css = theme_css(&Theme::default().with_mono_font(Some("JetBrains Mono")));
+        assert!(css.contains("--at-font-mono: \"JetBrains Mono\", ui-monospace"));
     }
 
     #[test]

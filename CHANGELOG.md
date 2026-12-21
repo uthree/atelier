@@ -14,6 +14,43 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: scrolling dialogs, mono fonts, live indicators and isolated Antigravity profiles
+
+### Added
+
+- `LiveIndicator`: a compact status-bar pill for a live external connection (such as an MCP
+  client). Shows a `StatusDot` while idle and swaps to a `Spinner` in the active tone while
+  work is running, with a tooltip for connected client details.
+- `mono_font_for(Option<&str>)`, `Theme::with_ui_font(Option<&str>)` and
+  `Theme::with_mono_font(Option<&str>)`: override the interface or monospaced font family
+  while preserving platform CJK and emoji fallbacks. `atelier::web::theme_css` prepends
+  overridden families to `--at-font-ui` / `--at-font-mono`.
+- `atelier-agents`: Antigravity CLI (`agy`) now honours `AgentConfig::isolated` when
+  `AgentConfig::scratch` is set by writing an isolated `--gemini_dir` profile carrying only
+  non-secret provider-routing settings (`modelProvider`, `gcp`, `customModelsConfig`,
+  `useG1Credits`, `enableAdc`), scrubbing inherited `ANTIGRAVITY_*` / `AGY_*` / `GEMINI_HOME`
+  variables, and disabling background auto-update. `ProviderKind::locate` also checks standard
+  Homebrew and `%LOCALAPPDATA%\agy\bin` directories.
+
+### Changed
+
+- `Dialog` resolves its width against the viewport up front (preventing wrapped descriptions
+  from over-measuring height) and scrolls its body region with a `Scrollbar` while keeping the
+  title and footer actions visible.
+
+### Workarounds you can delete
+
+- Hand-built status-bar MCP connection pills (Auris: `ui/status_bar.rs`'s `live_mcp_readout`).
+- Custom `mono_font_for` fallback lists (Auris: `theme.rs`'s `mono_font_for`).
+- Hand-rolled scrolling modal wrappers kept only so tall settings dialogs keep their action
+  buttons in sight (Auris: `ui/root.rs`'s export dialog wrapper).
+
+### Web
+
+- `liveIndicator({ label, active, tone, activeTone, tooltip })` and `.at-live-indicator[data-active]`.
+- `openDialog` wraps its body, items, field and content in `.at-dialog__scroll.at-scroll` so
+  tall dialogs scroll only their body while keeping the title and footer pinned.
+
 ## Unreleased: run cost
 
 ### Added

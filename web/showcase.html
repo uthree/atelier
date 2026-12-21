@@ -360,12 +360,12 @@ Remember to print the stems at 48 kHz.</textarea></span>
       </div>
 
       <footer class="at-status-bar at-chrome">
-        <span>Auto mode</span><span>Context 38 %</span><span class="at-spacer"></span><span class="at-badge at-badge--warning">1 waiting</span>
+        <span>Auto mode</span><span>Context 38 %</span><span class="at-spacer"></span><span id="live-mcp-slot"></span><span class="at-badge at-badge--warning">1 waiting</span>
       </footer>
     </div>
 
     <script type="module">
-      import { activity, approvalDialog, changedFiles, chat, colorPicker, colorSwatch, completionKeys, completions, conversationList, growLines, follow, hydrate, icon, meterPosition, setMeter, inlineEdit, keybindings, logView, table, messageQueue, nodeCanvas, openDialog, permissionPicker, planView, preferences, setTheme, theme } from "./atelier/atelier.js";
+      import { activity, approvalDialog, changedFiles, chat, colorPicker, colorSwatch, completionKeys, completions, conversationList, growLines, follow, hydrate, icon, liveIndicator, meterPosition, setMeter, inlineEdit, keybindings, logView, table, messageQueue, nodeCanvas, openDialog, permissionPicker, planView, preferences, setTheme, theme } from "./atelier/atelier.js";
       import { AmbientBackdrop, AMBIENCES } from "./atelier/ambient.js";
 
       const params = new URLSearchParams(location.search);
@@ -384,6 +384,19 @@ Remember to print the stems at 48 kHz.</textarea></span>
       };
       hydrate();
       sync();
+
+      const liveMcp = liveIndicator({
+        label: "MCP · Claude Code",
+        active: false,
+        tooltip: "Connected via live bridge: Claude Code (click to toggle active state)",
+      });
+      let liveBusy = false;
+      liveMcp.style.cursor = "pointer";
+      liveMcp.addEventListener("click", () => {
+        liveBusy = !liveBusy;
+        liveMcp.update({ active: liveBusy });
+      });
+      document.getElementById("live-mcp-slot")?.replaceWith(liveMcp);
 
       // An event list: notes, a controller and a bend, the second note sounding.
       const events = [

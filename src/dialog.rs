@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window,
-    anchored, deferred, div, point, prelude::FluentBuilder, px,
+    ParentElement, Pixels, RenderOnce, ScrollHandle, SharedString, StatefulInteractiveElement,
+    Styled, Window, anchored, deferred, div, point, prelude::FluentBuilder, px,
 };
 
 use crate::display::Tone;
@@ -13,6 +13,7 @@ use crate::focus::{own_handle, selector};
 use crate::form::FormField;
 use crate::icon::{Icon, IconName};
 use crate::motion::appear;
+use crate::scrollbar::Scrollbar;
 use crate::text::{Label, TextColor, TextSize};
 use crate::theme::ActiveTheme;
 
@@ -167,11 +168,27 @@ impl RenderOnce for Dialog {
             window.defer(cx, move |window, _| window.focus(&handle));
         }
 
+        let scroll = window.with_global_id(
+            ElementId::NamedChild(Box::new(self.id.clone()), "body-scroll".into()),
+            |global_id, window| {
+                window.with_element_state(global_id, |handle: Option<ScrollHandle>, _| {
+                    let handle = handle.unwrap_or_default();
+                    (handle.clone(), handle)
+                })
+            },
+        );
+
         let theme = cx.theme();
         let colors = &theme.colors;
         let viewport = window.viewport_size();
+        // Resolve the width up front before Taffy measures wrapped descriptions: a flex item with
+        // only a percentage width and a separate cap can keep the taller height measured at a
+        // narrower pass.
+        let width = dialog_width(self.width, viewport.width, theme.spacing.xl);
+        let max_height = (viewport.height - theme.spacing.xl * 2.).max(px(0.));
         let title = div()
             .flex()
+            .flex_none()
             .items_center()
             .gap(theme.spacing.sm)
             .children(
@@ -186,6 +203,7 @@ impl RenderOnce for Dialog {
         let footer = (!self.actions.is_empty() || !self.leading.is_empty()).then(|| {
             div()
                 .flex()
+                .flex_none()
                 .flex_wrap()
                 .items_center()
                 .gap(theme.spacing.sm)
@@ -246,16 +264,49 @@ impl RenderOnce for Dialog {
             }
             form
         });
+        let has_body =
+            self.body.is_some() || list.is_some() || field.is_some() || !self.content.is_empty();
+        // Scroll only the body when a tall form or long copy overflows the viewport, keeping the
+        // title and action buttons visible at all times.
+        let scroll_body = has_body.then(|| {
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(
+                    div()
+                        .id((self.id.clone(), "body"))
+                        .flex()
+                        .flex_col()
+                        .gap(theme.spacing.md)
+                        .min_h_0()
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .track_scroll(&scroll)
+                        .children(self.body.map(|body| {
+                            Label::new(body)
+                                .size(TextSize::Small)
+                                .color(TextColor::Muted)
+                        }))
+                        .children(list)
+                        .children(field)
+                        .children(self.content),
+                )
+                .child(Scrollbar::vertical((self.id.clone(), "scrollbar"), &scroll))
+        });
         let card = div()
             .id((self.id.clone(), "card"))
             .track_focus(&own)
             .key_context(DIALOG_CONTEXT)
             .flex()
             .flex_col()
+            .flex_shrink_0()
             .gap(theme.spacing.md)
-            .w(self.width)
-            .max_w(viewport.width - theme.spacing.xl * 2.)
-            .max_h(viewport.height - theme.spacing.xl * 2.)
+            .w(width)
+            .max_h(max_height)
             .p(theme.spacing.lg)
             .rounded(theme.shape.radius_lg)
             .bg(colors.overlay)
@@ -266,14 +317,7 @@ impl RenderOnce for Dialog {
             // A press on the card stays on the card.
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(title)
-            .children(self.body.map(|body| {
-                Label::new(body)
-                    .size(TextSize::Small)
-                    .color(TextColor::Muted)
-            }))
-            .children(list)
-            .children(field)
-            .children(self.content)
+            .children(scroll_body)
             .children(footer);
         let card = appear(card, (self.id.clone(), "appear"), cx, |card, delta| {
             card.opacity(delta)
@@ -342,5 +386,25 @@ impl DialogItem {
 impl<T: Into<SharedString>> From<T> for DialogItem {
     fn from(text: T) -> Self {
         Self::new(text)
+    }
+}
+
+/// Resolves a dialog's width against the viewport up front so wrapped text is measured at its
+/// final width rather than a narrower intermediate pass.
+fn dialog_width(preferred: Pixels, viewport: Pixels, margin: Pixels) -> Pixels {
+    let available = (viewport - margin * 2.).max(px(0.));
+    preferred.min(available)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dialog_width;
+    use gpui::px;
+
+    #[test]
+    fn dialog_width_clamps_to_viewport_margin() {
+        assert_eq!(dialog_width(px(440.), px(1200.), px(24.)), px(440.));
+        assert_eq!(dialog_width(px(520.), px(480.), px(24.)), px(432.));
+        assert_eq!(dialog_width(px(440.), px(32.), px(24.)), px(0.));
     }
 }

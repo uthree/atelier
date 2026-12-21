@@ -1685,6 +1685,7 @@ dialog.at-dialog::backdrop {
 }
 
 .at-dialog__title {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--at-space-sm);
@@ -1698,6 +1699,15 @@ dialog.at-dialog::backdrop {
   height: 16px;
 }
 
+.at-dialog__scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--at-space-md);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .at-dialog__body {
   margin: 0;
   color: var(--at-text-muted);
@@ -1705,6 +1715,7 @@ dialog.at-dialog::backdrop {
 }
 
 .at-dialog__footer {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3776,6 +3787,68 @@ button.at-mode-chip:hover {
 button.at-mode-chip .at-mode-chip__close {
   width: 10px;
   height: 10px;
+}
+
+/* LiveIndicator: a compact status-bar pill for a live external connection (e.g. MCP). */
+.at-live-indicator {
+  --_idle: var(--at-success);
+  --_active: var(--at-accent-text);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--at-space-xs);
+  height: 18px;
+  max-width: 180px;
+  padding: 0 6px;
+  border-radius: var(--at-radius-xs);
+  background: var(--at-sunken);
+  color: var(--at-text-muted);
+  font-size: var(--at-size-xs);
+  font-weight: var(--at-label-weight);
+}
+
+.at-live-indicator[data-tone="accent"] { --_idle: var(--at-accent-text); }
+.at-live-indicator[data-tone="warning"] { --_idle: var(--at-warning); }
+.at-live-indicator[data-tone="danger"] { --_idle: var(--at-danger); }
+.at-live-indicator[data-tone="agent"] { --_idle: var(--at-agent); }
+
+.at-live-indicator[data-active-tone="agent"] { --_active: var(--at-agent); }
+.at-live-indicator[data-active-tone="success"] { --_active: var(--at-success); }
+.at-live-indicator[data-active-tone="warning"] { --_active: var(--at-warning); }
+
+.at-live-indicator__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--_idle);
+}
+
+.at-live-indicator__spinner {
+  display: none;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  color: var(--_active);
+}
+
+.at-live-indicator__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.at-live-indicator[data-active] {
+  color: var(--_active);
+}
+
+.at-live-indicator[data-active] .at-live-indicator__dot {
+  display: none;
+}
+
+.at-live-indicator[data-active] .at-live-indicator__spinner {
+  display: inline-flex;
 }
 
 /* AddableGroup: only the rows in use, and an Add menu for the rest. */

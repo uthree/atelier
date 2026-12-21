@@ -87,8 +87,8 @@ pub use color::{ColorPicker, ColorSwatch, Hsv, HsvChannel, hex, parse_hex};
 pub use controls::{Checkbox, Knob, Segment, SegmentedControl, Slider, Switch, TextField};
 pub use dialog::{DIALOG_CONTEXT, Dialog, DialogItem};
 pub use display::{
-    Avatar, AvatarKind, Badge, Divider, Kbd, LevelMeter, METER_FLOOR_DB, ModeChip, Spinner,
-    StatusDot, Tone,
+    Avatar, AvatarKind, Badge, Divider, Kbd, LevelMeter, LiveIndicator, METER_FLOOR_DB, ModeChip,
+    Spinner, StatusDot, Tone,
 };
 pub use drop::{DropZone, DroppedFiles, sort_dropped};
 pub use focus::{
@@ -144,7 +144,8 @@ pub use table::{Column, ColumnWidth, RowMark, Table, TableCell, TableRow};
 pub use text::{Label, TextColor, TextSize};
 pub use theme::{
     ActiveTheme, Appearance, Colors, Density, Direction, Elevation, Material, PrimaryStyle, Shape,
-    Spacing, Theme, Typography, contrast, ensure_contrast, lighten, mix, mono_font, ui_font,
+    Spacing, Theme, Typography, contrast, ensure_contrast, lighten, mix, mono_font, mono_font_for,
+    ui_font,
 };
 pub use transport::{Readout, ReadoutStrip};
 pub use window::set_window_background;

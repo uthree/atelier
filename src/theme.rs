@@ -499,6 +499,19 @@ impl Theme {
         self
     }
 
+    /// Override the interface font family, keeping platform CJK and emoji fallbacks.
+    pub fn with_ui_font(mut self, family: Option<&str>) -> Self {
+        self.typography.ui = ui_font(family);
+        self
+    }
+
+    /// Override the monospaced font family (for logs, code blocks, readouts and terminals),
+    /// keeping platform CJK and emoji fallbacks.
+    pub fn with_mono_font(mut self, family: Option<&str>) -> Self {
+        self.typography.mono = mono_font_for(family);
+        self
+    }
+
     /// The radius of a surface nested `inset` inside one of radius `outer`, so the band between
     /// them stays even through the corner.
     pub fn concentric(outer: Pixels, inset: Pixels) -> Pixels {
@@ -1062,17 +1075,40 @@ pub fn ui_font(family: Option<&str>) -> Font {
     }
 }
 
-/// The platform's monospaced font.
+/// The platform's monospaced font, with CJK and emoji fallbacks.
 pub fn mono_font() -> Font {
+    mono_font_for(None)
+}
+
+/// The chosen monospaced font family (or the platform default when `None`), with CJK and emoji
+/// fallbacks for logs, code blocks, readouts and embedded terminals.
+pub fn mono_font_for(family: Option<&str>) -> Font {
     let (base, fallbacks): (&str, &[&str]) = if cfg!(target_os = "macos") {
-        ("Menlo", &["Hiragino Sans", "Apple Color Emoji"])
+        (
+            "Menlo",
+            &["SF Mono", "Menlo", "Hiragino Sans", "Apple Color Emoji"],
+        )
     } else if cfg!(target_os = "windows") {
         (
             "Cascadia Mono",
-            &["Consolas", "Yu Gothic UI", "Segoe UI Emoji"],
+            &[
+                "Cascadia Mono",
+                "Consolas",
+                "Yu Gothic UI",
+                "Meiryo",
+                "Segoe UI Emoji",
+            ],
         )
     } else {
-        ("DejaVu Sans Mono", &["Noto Sans CJK JP"])
+        (
+            "DejaVu Sans Mono",
+            &[
+                "DejaVu Sans Mono",
+                "Noto Sans Mono CJK JP",
+                "Noto Sans CJK JP",
+                "DejaVu Sans",
+            ],
+        )
     };
     Font {
         fallbacks: Some(FontFallbacks::from_fonts(
@@ -1081,7 +1117,7 @@ pub fn mono_font() -> Font {
                 .map(|family| (*family).to_owned())
                 .collect(),
         )),
-        ..gpui::font(base.to_owned())
+        ..gpui::font(family.unwrap_or(base).to_owned())
     }
 }
 
@@ -1278,6 +1314,17 @@ mod tests {
         for direction in Direction::ALL {
             assert_eq!(Direction::from_id(direction.id()), Some(direction));
         }
+    }
+
+    #[test]
+    fn custom_fonts_override_family_while_keeping_fallbacks() {
+        let theme = Theme::default()
+            .with_ui_font(Some("Example UI"))
+            .with_mono_font(Some("JetBrains Mono"));
+        assert_eq!(theme.typography.ui.family.as_ref(), "Example UI");
+        assert_eq!(theme.typography.ui.fallbacks, ui_font(None).fallbacks);
+        assert_eq!(theme.typography.mono.family.as_ref(), "JetBrains Mono");
+        assert_eq!(theme.typography.mono.fallbacks, mono_font().fallbacks);
     }
 
     #[test]

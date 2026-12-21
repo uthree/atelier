@@ -1416,7 +1416,8 @@ export function openDialog({ title, body, icon: iconName, tone = "warning", cont
   }
   heading.append(title);
   dialog.append(heading);
-  if (body) dialog.append(element("p", "at-dialog__body", body));
+  const scroll = element("div", "at-dialog__scroll at-scroll");
+  if (body) scroll.append(element("p", "at-dialog__body", body));
   if (items.length) {
     const list = element("ul", "at-dialog__list");
     for (const item of items) {
@@ -1428,7 +1429,7 @@ export function openDialog({ title, body, icon: iconName, tone = "warning", cont
       line.append(words);
       list.append(line);
     }
-    dialog.append(list);
+    scroll.append(list);
   }
   let input;
   let fieldError;
@@ -1444,9 +1445,10 @@ export function openDialog({ title, body, icon: iconName, tone = "warning", cont
     fieldError = element("div", "at-form-field__error");
     fieldError.hidden = true;
     wrap.append(label, box, fieldError);
-    dialog.append(wrap);
+    scroll.append(wrap);
   }
-  if (content) dialog.append(content);
+  if (content) scroll.append(content);
+  if (scroll.childNodes.length) dialog.append(scroll);
   const footer = element("div", "at-dialog__footer");
   const leading = actions.filter((action) => action.leading);
   const trailing = actions.filter((action) => !action.leading);
@@ -3481,6 +3483,29 @@ export function runCost({ elapsed = 0, running = false, input, output, labels = 
     }
     root.textContent = text;
     root.toggleAttribute("data-running", running);
+  };
+  root.update();
+  return root;
+}
+
+/// A compact status-bar pill for a live external connection (such as an MCP client), as
+/// `LiveIndicator` is in gpui: `liveIndicator({ label, active, tone, activeTone, tooltip })`.
+/// Returns the element with `element.update({ label, active, tooltip })`.
+export function liveIndicator({ label = "", active = false, tone = "success", activeTone = "accent", tooltip } = {}) {
+  const root = element("span", "at-live-indicator");
+  root.dataset.tone = tone;
+  root.dataset.activeTone = activeTone;
+  const dot = element("span", "at-live-indicator__dot");
+  const spinner = icon("spinner");
+  spinner.classList.add("at-live-indicator__spinner", "at-spinner");
+  const text = element("span", "at-live-indicator__label");
+  root.append(dot, spinner, text);
+  root.update = (next = {}) => {
+    ({ label = label, active = active, tooltip = tooltip } = next);
+    text.textContent = label;
+    root.toggleAttribute("data-active", Boolean(active));
+    if (tooltip) root.dataset.tooltip = tooltip;
+    else delete root.dataset.tooltip;
   };
   root.update();
   return root;

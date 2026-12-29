@@ -14,6 +14,19 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: Ctrl/Cmd+click URL and OSC 8 hyperlink opening in `atelier::terminal::TerminalView`
+
+### Added
+
+- `atelier::terminal`:
+  - `TerminalView` now detects plain-text URLs (`http://`, `https://`, `file://`, including URLs
+    wrapped across soft-wrapped rows and following wide CJK characters) and OSC 8 terminal
+    hyperlinks. Holding `Ctrl` (Windows/Linux) or `Cmd` (macOS) over a link underlines its
+    visible cell spans and switches to a pointing-hand cursor; clicking opens the link via
+    `App::open_url` without starting a text selection.
+  - `TerminalView::set_on_open_url` to override the link-opening handler and
+    `TerminalView::hovered_url` to inspect the currently highlighted URL.
+
 ## Unreleased: data-driven external agent registry in `atelier-bridge`
 
 ### Added

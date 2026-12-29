@@ -15,15 +15,17 @@ use alacritty_terminal::term::TermMode;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{Color as AnsiColor, CursorShape, NamedColor, Rgb};
 use gpui::{
-    Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, ExternalPaths,
-    FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, IntoElement, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, ScrollDelta,
-    ScrollWheelEvent, SharedString, StrikethroughStyle, TextRun, UTF16Selection, UnderlineStyle,
-    Window, canvas, div, fill, point, prelude::*, px, size,
+    App, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, EntityInputHandler,
+    ExternalPaths, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, IntoElement,
+    KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, Render, ScrollDelta, ScrollWheelEvent, SharedString,
+    StrikethroughStyle, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, point,
+    prelude::*, px, size,
 };
 
 use super::input::{mouse_wheel_bytes, non_text_keystroke_to_bytes, paste_bytes};
 use super::pty::{PtySession, TerminalPalette};
+use super::url::{HoveredLink, link_at};
 use super::{block_element_rects, cell_edge, format_dropped_path, is_block_element};
 use crate::theme::{ActiveTheme, TerminalColors, lighten};
 
@@ -32,6 +34,8 @@ const PADDING_Y: Pixels = px(6.0);
 const DEFAULT_FONT_SIZE: Pixels = px(13.0);
 const LINE_HEIGHT_RATIO: f32 = 1.35;
 const POLL_INTERVAL: Duration = Duration::from_millis(16);
+
+type OpenUrlHandler = Box<dyn Fn(&str, &mut Window, &mut App) + 'static>;
 
 #[derive(Clone)]
 struct PaintedCell {
@@ -75,6 +79,10 @@ pub struct TerminalView {
     last_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     cell_metrics: Rc<Cell<(Pixels, Pixels)>>,
     dragging_selection: bool,
+    hovered_link: Option<HoveredLink>,
+    last_mouse_position: Option<Point<Pixels>>,
+    link_modifier_held: bool,
+    on_open_url: Option<OpenUrlHandler>,
     _poll_task: gpui::Task<()>,
 }
 
@@ -96,6 +104,9 @@ impl TerminalView {
                     let alive = this
                         .update(cx, |view, cx| {
                             view.last_generation = current;
+                            if view.link_modifier_held {
+                                view.update_hovered_link(None, true, cx);
+                            }
                             cx.notify();
                         })
                         .is_ok();
@@ -120,8 +131,24 @@ impl TerminalView {
             last_bounds: Rc::new(Cell::new(None)),
             cell_metrics: Rc::new(Cell::new((px(8.0), px(18.0)))),
             dragging_selection: false,
+            hovered_link: None,
+            last_mouse_position: None,
+            link_modifier_held: false,
+            on_open_url: None,
             _poll_task: poll_task,
         }
+    }
+
+    /// Sets a custom handler invoked when the user Ctrl+clicks (Windows/Linux) or Cmd+clicks
+    /// (macOS) a URL or OSC 8 hyperlink in the terminal. When unset, links open via
+    /// [`App::open_url`].
+    pub fn set_on_open_url(&mut self, handler: impl Fn(&str, &mut Window, &mut App) + 'static) {
+        self.on_open_url = Some(Box::new(handler));
+    }
+
+    /// Returns the URL currently highlighted under the pointer while the link modifier is held.
+    pub fn hovered_url(&self) -> Option<&str> {
+        self.hovered_link.as_ref().map(|link| link.url.as_str())
     }
 
     /// Sets the terminal cell font size (defaults to 13 px).
@@ -207,6 +234,59 @@ impl TerminalView {
             Side::Right
         };
         Some((col, row, side))
+    }
+
+    fn link_at_point(&self, position: Point<Pixels>) -> Option<HoveredLink> {
+        let (col, row, _) = self.point_to_cell(position)?;
+        self.session.with_term(|term| link_at(term, col, row))?
+    }
+
+    fn update_hovered_link(
+        &mut self,
+        position: Option<Point<Pixels>>,
+        modifier_held: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.link_modifier_held = modifier_held;
+        if let Some(pos) = position {
+            self.last_mouse_position = Some(pos);
+        }
+        let next = if modifier_held && !self.dragging_selection {
+            self.last_mouse_position
+                .and_then(|pos| self.link_at_point(pos))
+        } else {
+            None
+        };
+        if self.hovered_link != next {
+            self.hovered_link = next;
+            cx.notify();
+        }
+    }
+
+    fn open_url(&self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(handler) = self.on_open_url.as_ref() {
+            handler(url, window, cx);
+        } else {
+            cx.open_url(url);
+        }
+    }
+
+    fn on_hover(&mut self, hovered: &bool, _window: &mut Window, cx: &mut Context<Self>) {
+        if !*hovered {
+            self.last_mouse_position = None;
+            if self.hovered_link.take().is_some() {
+                cx.notify();
+            }
+        }
+    }
+
+    fn on_modifiers_changed(
+        &mut self,
+        event: &ModifiersChangedEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.update_hovered_link(None, is_link_modifier(&event.modifiers), cx);
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
@@ -311,8 +391,17 @@ impl TerminalView {
         if event.button != MouseButton::Left {
             return;
         }
+        if event.click_count == 1
+            && is_link_modifier(&event.modifiers)
+            && let Some(link) = self.link_at_point(event.position)
+        {
+            self.open_url(&link.url, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if let Some((col, row, side)) = self.point_to_cell(event.position) {
             self.dragging_selection = true;
+            self.hovered_link = None;
             self.session.with_term_mut(|term| {
                 let display_offset = term.grid().display_offset() as i32;
                 let max_col = term.columns().saturating_sub(1);
@@ -339,7 +428,9 @@ impl TerminalView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.last_mouse_position = Some(event.position);
         if !self.dragging_selection {
+            self.update_hovered_link(Some(event.position), is_link_modifier(&event.modifiers), cx);
             return;
         }
         if let Some((col, row, side)) = self.point_to_cell(event.position) {
@@ -399,6 +490,9 @@ impl TerminalView {
         self.session.with_term_mut(|term| {
             term.scroll_display(Scroll::Delta(line_delta));
         });
+        if self.link_modifier_held {
+            self.update_hovered_link(Some(event.position), true, cx);
+        }
         cx.stop_propagation();
         cx.notify();
     }
@@ -564,6 +658,8 @@ impl Render for TerminalView {
         let cursor_bounds_slot = Rc::clone(&self.cursor_bounds);
         let last_bounds_slot = Rc::clone(&self.last_bounds);
         let cell_metrics_slot = Rc::clone(&self.cell_metrics);
+        let hovered_link = self.hovered_link.clone();
+        let has_hovered_link = hovered_link.is_some();
         let bg = term_colors.background;
 
         div()
@@ -572,7 +668,10 @@ impl Render for TerminalView {
             .size_full()
             .bg(bg)
             .overflow_hidden()
+            .when(has_hovered_link, |el| el.cursor(CursorStyle::PointingHand))
             .on_key_down(cx.listener(Self::on_key_down))
+            .on_hover(cx.listener(Self::on_hover))
+            .on_modifiers_changed(cx.listener(Self::on_modifiers_changed))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
@@ -605,7 +704,9 @@ impl Render for TerminalView {
                             (f32::from(inner_h) / f32::from(cell_h)).floor().max(4.0) as usize;
                         session.resize(cols, rows);
 
-                        let Some(screen) = snapshot_screen(&session, &term_colors) else {
+                        let Some(screen) =
+                            snapshot_screen(&session, &term_colors, hovered_link.as_ref())
+                        else {
                             return;
                         };
                         let caret = paint_screen(
@@ -630,6 +731,10 @@ impl Render for TerminalView {
     }
 }
 
+fn is_link_modifier(modifiers: &Modifiers) -> bool {
+    modifiers.secondary() && !modifiers.alt
+}
+
 fn measure_cell_width(font: &Font, font_size: Pixels, fg: Hsla, window: &Window) -> Pixels {
     let run = TextRun {
         len: 1,
@@ -645,7 +750,11 @@ fn measure_cell_width(font: &Font, font_size: Pixels, fg: Hsla, window: &Window)
     shaped.width.max(px(6.0))
 }
 
-fn snapshot_screen(session: &PtySession, colors: &TerminalColors) -> Option<PaintedScreen> {
+fn snapshot_screen(
+    session: &PtySession,
+    colors: &TerminalColors,
+    hovered_link: Option<&HoveredLink>,
+) -> Option<PaintedScreen> {
     session.with_term(|term| {
         let content = term.renderable_content();
         let cols = term.columns();
@@ -668,11 +777,14 @@ fn snapshot_screen(session: &PtySession, colors: &TerminalColors) -> Option<Pain
                 continue;
             }
             let cell = indexed.cell;
-            let flags = cell.flags;
+            let mut flags = cell.flags;
             if flags.contains(Flags::WIDE_CHAR_SPACER)
                 || flags.contains(Flags::LEADING_WIDE_CHAR_SPACER)
             {
                 continue;
+            }
+            if hovered_link.is_some_and(|link| link.contains_cell(row_idx as usize, col)) {
+                flags |= Flags::UNDERLINE;
             }
             let mut fg = resolve_ansi_color(cell.fg, colors, true);
             let mut bg = resolve_ansi_color(cell.bg, colors, false);
@@ -1200,5 +1312,102 @@ mod tests {
             assert_eq!(this.marked_text_range(window, cx), None);
         });
         assert_eq!(sink.lock().unwrap().as_slice(), "作曲して".as_bytes());
+    }
+
+    #[gpui::test]
+    fn modifier_hover_and_click_opens_terminal_url(cx: &mut gpui::TestAppContext) {
+        let sink = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let session = Arc::new(PtySession::headless(
+            80,
+            24,
+            Box::new(VecSink(Arc::clone(&sink))),
+        ));
+        session.feed_bytes(b"Visit https://example.com/docs for details");
+
+        let opened = Arc::new(Mutex::new(Vec::<String>::new()));
+        let opened_cb = Arc::clone(&opened);
+        let (view, cx) = cx.add_window_view(|_window, cx| {
+            let mut tv = TerminalView::new(session, cx);
+            tv.set_on_open_url(move |url, _window, _cx| {
+                opened_cb.lock().unwrap().push(url.to_owned());
+            });
+            tv
+        });
+        cx.run_until_parked();
+
+        // Compute the pixel position of column 10 on row 0 ("Visit http..." -> inside the URL).
+        let url_pos = view.read_with(cx, |this, _cx| {
+            let bounds = this.last_bounds.get().expect("viewport should be painted");
+            let (cell_w, cell_h) = this.cell_metrics.get();
+            point(
+                bounds.origin.x + PADDING_X + cell_w * 10.5,
+                bounds.origin.y + PADDING_Y + cell_h * 0.5,
+            )
+        });
+
+        // Hovering without the link modifier must not highlight a link.
+        view.update_in(cx, |this, window, cx| {
+            this.on_mouse_move(
+                &MouseMoveEvent {
+                    position: url_pos,
+                    pressed_button: None,
+                    modifiers: Modifiers::default(),
+                },
+                window,
+                cx,
+            );
+            assert_eq!(this.hovered_url(), None);
+        });
+
+        // Holding the secondary modifier (Ctrl on Windows/Linux, Cmd on macOS) highlights the URL.
+        let link_mod = Modifiers::secondary_key();
+        view.update_in(cx, |this, window, cx| {
+            this.on_modifiers_changed(
+                &ModifiersChangedEvent {
+                    modifiers: link_mod,
+                    capslock: Default::default(),
+                },
+                window,
+                cx,
+            );
+            assert_eq!(this.hovered_url(), Some("https://example.com/docs"));
+        });
+
+        // Clicking with the link modifier opens the URL without starting a selection drag.
+        view.update_in(cx, |this, window, cx| {
+            this.on_mouse_down(
+                &MouseDownEvent {
+                    button: MouseButton::Left,
+                    position: url_pos,
+                    modifiers: link_mod,
+                    click_count: 1,
+                    first_mouse: false,
+                },
+                window,
+                cx,
+            );
+            assert!(!this.dragging_selection);
+        });
+        assert_eq!(
+            opened.lock().unwrap().as_slice(),
+            &["https://example.com/docs".to_owned()]
+        );
+
+        // Plain left-click does NOT open the URL and starts a normal selection drag.
+        view.update_in(cx, |this, window, cx| {
+            this.on_mouse_down(
+                &MouseDownEvent {
+                    button: MouseButton::Left,
+                    position: url_pos,
+                    modifiers: Modifiers::default(),
+                    click_count: 1,
+                    first_mouse: false,
+                },
+                window,
+                cx,
+            );
+            assert!(this.dragging_selection);
+        });
+        assert_eq!(opened.lock().unwrap().len(), 1);
     }
 }

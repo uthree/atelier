@@ -9,13 +9,15 @@
 //! manages the OS pseudo-terminal (`ConPTY` on Windows, `openpty` on macOS/Linux) and
 //! [`TerminalView`] renders it inside any GPUI view with live theme sync
 //! ([`crate::Colors::terminal`]), Japanese/CJK IME (`EntityInputHandler`), geometric Unicode
-//! Block Elements (`U+2580..=U+259F`), mouse selection, copy/paste, scrollback and desktop
-//! file-drop path insertion.
+//! Block Elements (`U+2580..=U+259F`), mouse selection, copy/paste, scrollback, Ctrl/Cmd+click
+//! URL & OSC 8 hyperlink opening, and desktop file-drop path insertion.
 
 #[cfg(feature = "terminal")]
 mod input;
 #[cfg(feature = "terminal")]
 mod pty;
+#[cfg(feature = "terminal")]
+mod url;
 #[cfg(feature = "terminal")]
 mod view;
 

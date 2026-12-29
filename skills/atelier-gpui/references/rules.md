@@ -182,3 +182,5 @@ person. Emoji belong in what people type, never as icons or decoration in the ch
    disabled ones skipped — and does no single-key shortcut fire while one holds focus?
 10. Does `tools/check-adoption.sh` pass: no wrapped components, no copied sizes, no workaround
     an Atelier release has since replaced?
+11. Was the rendered UI visually verified (headless rendering or live screenshot), and—when
+    computer-use tools are available—interactively checked on the running app?

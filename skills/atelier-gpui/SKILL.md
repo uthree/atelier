@@ -66,5 +66,8 @@ Do not invent a builder method because its name seems plausible: check the sourc
   it here; never re-implement a component by copying its sizes and colours.
 - **Every direction, both appearances.** Check a change under Studio, Glass and Mono in light
   and dark (`cargo run --example showcase -- --direction glass --appearance light`).
+- **Visual and interactive check.** Do not finish on build/test passage alone: verify the
+  rendered UI via headless rendering or a live screenshot, and when computer-use tools are
+  available, operate the running app to confirm layout, controls, and state transitions.
 
 Finish by running the review checklist in [references/rules.md](references/rules.md).

@@ -463,23 +463,6 @@ impl RenderOnce for LevelMeter {
     }
 }
 
-#[cfg(test)]
-mod meter_tests {
-    use super::LevelMeter;
-
-    #[test]
-    fn the_scale_keeps_its_zones_on_round_numbers() {
-        assert_eq!(LevelMeter::position(f32::NEG_INFINITY), 0.);
-        assert_eq!(LevelMeter::position(f32::NAN), 0.);
-        assert_eq!(LevelMeter::position(-80.), 0.);
-        assert!((LevelMeter::position(-6.) - 0.7).abs() < 1e-6);
-        assert!((LevelMeter::position(0.) - 0.9).abs() < 1e-6);
-        assert!((LevelMeter::position(3.) - 0.95).abs() < 1e-6);
-        assert_eq!(LevelMeter::position(12.), 1.);
-        assert!(LevelMeter::position(-33.) > 0.3 && LevelMeter::position(-33.) < 0.4);
-    }
-}
-
 /// An indeterminate activity indicator. Show it only while something is really waiting.
 #[derive(IntoElement)]
 pub struct Spinner {
@@ -788,5 +771,22 @@ impl RenderOnce for LiveIndicator {
             .when_some(self.tooltip, |pill, tip| {
                 pill.tooltip(move |window, cx| crate::Tooltip::new(tip.clone()).build(window, cx))
             })
+    }
+}
+
+#[cfg(test)]
+mod meter_tests {
+    use super::LevelMeter;
+
+    #[test]
+    fn the_scale_keeps_its_zones_on_round_numbers() {
+        assert_eq!(LevelMeter::position(f32::NEG_INFINITY), 0.);
+        assert_eq!(LevelMeter::position(f32::NAN), 0.);
+        assert_eq!(LevelMeter::position(-80.), 0.);
+        assert!((LevelMeter::position(-6.) - 0.7).abs() < 1e-6);
+        assert!((LevelMeter::position(0.) - 0.9).abs() < 1e-6);
+        assert!((LevelMeter::position(3.) - 0.95).abs() < 1e-6);
+        assert_eq!(LevelMeter::position(12.), 1.);
+        assert!(LevelMeter::position(-33.) > 0.3 && LevelMeter::position(-33.) < 0.4);
     }
 }

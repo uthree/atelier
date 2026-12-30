@@ -1,10 +1,11 @@
 # App icons and logos
 
-An Atelier app's icon is an element cell: **two letters, a capital and a lowercase, on a dark
-tile tinted in the app's element colour**, with a periodic table cell's readings around them:
-the register number top left, the release's `major.minor` version top right, the full name
-along the bottom. Auris Studio is **Au** (gold, standard finish, number 1). The full guide, with images, is
-`doc/app-icons.md` in the Atelier repository; this page is what you need to make or review one.
+An Atelier app's icon is a symbol-only element mark: **two pure-white letters, a capital and a
+lowercase, suspended in a shared dark optical glass lens with crossed atomic orbit rings, framed
+by a vivid crystal bezel in the app's element colour**. No register number, version or app name
+appears inside the tile. Auris Studio is **Au** (gold, standard finish). The full guide, with
+images, is `doc/app-icons.md` in the Atelier repository; this page is what you need to make or
+review one.
 
 ## Choosing the symbol
 
@@ -21,16 +22,15 @@ along the bottom. Auris Studio is **Au** (gold, standard finish, number 1). The 
 
 ## Never draw it by hand
 
-Add the app to `tools/app-icon/apps.toml` (slug, name, symbol, the next unused number, its
-current version, an element colour, `ship = true`) and run `python3 tools/app-icon/make_icons.py`. It writes
-`assets/app-icons/<slug>/`: `icon.svg` (+ `-medium`, `-small`), `icon-macos.svg`, `icon.icns`,
-`icon.ico`, `png/16…1024.png`, `symbolic.svg`, `title-bar.png` (and `icon-metal.svg` with `metal = true`).
-Number and version show from 128 px, the name from 256 px. Release builds draw the icon at
-their tag with the composite action `uthree/atelier/.github/actions/app-icon` (inputs
-`slug`, `version` defaulting to the tag, `out`; output `dir`) and package that folder; the
-committed files serve development builds. Construction (superellipse
-tile, Inter Display Bold at cap height 0.36 of the tile, 7:1 glyph contrast, Glass sheen and
-rim, per-size detail) lives in the tool; change it there and in the guide together.
+Add the app to `tools/app-icon/apps.toml` (slug, name, symbol, element colour, `ship = true`)
+and run `python3 tools/app-icon/make_icons.py`. It writes `assets/app-icons/<slug>/`:
+`icon.svg`, `icon-small.svg`, `icon-macos.svg`, `icon.icns`, `icon.ico`, `png/16…1024.png`,
+`symbolic.svg`, `title-bar.png` (and `icon-metal.svg` with `metal = true`). Standard sizes
+(48 px and up) draw the crystal bezel (`0.068 s`), sheen, dark glass lens, radial glow and
+crossed atomic orbits; small sizes (16–32 px) widen the bezel (`0.084 s`), omit the orbits and
+sheen, and enlarge the white letters (`0.42 s`). Construction lives in the tool; change it there
+and in the guide together. CI builds can also call the composite action
+`uthree/atelier/.github/actions/app-icon` (inputs `slug`, `out`; output `dir`).
 
 Element colours: gold, orange, crimson, rose, violet, blue, cyan, seaglass, green, lime,
 graphite (hues of `BackdropPalette`). **Never the agent gradient**: inside Atelier it means "the
@@ -38,30 +38,29 @@ AI", so an icon in it would say the whole app is the agent.
 
 ## In the app
 
-- **Every desktop app shows its mark at the top left of its window** on Windows and Linux: first in the title bar,
-  `TitleBar::new().app_icon(IconSource::image("app/title-bar.png"))` with `title-bar.png`
-  served by the app's `AssetSource` (`Assets::with_fallback(..)`). It sits at the leading edge,
-  before the sidebar toggle,
-  `title_bar_icon_size(theme)` square (half the bar). It is a picture, not a control; a
-  workspace or server switcher goes right after it as a ghost `ControlSize::Small` button with
-  `icon_after(IconName::ChevronDown)`. Do not draw it yourself with `Avatar::logo` or an `img`
-  in `.leading(..)`. Web kit: `img.at-title-bar__icon` (`icon-small.svg`) first in the leading
-  `.at-title-bar__side`. Set it on every platform: on macOS `TitleBar` (and the web kit, through
-  `data-platform="mac"`) leaves it out, since the traffic lights hold that corner and Mac
-  windows carry no app icon in their title bar; the Dock and the menu bar name the app there.
+- **Every desktop app shows its mark at the top left of its window** on Windows and Linux: first
+  in the title bar, `TitleBar::new().app_icon(IconSource::image("app/title-bar.png"))` with
+  `title-bar.png` served by the app's `AssetSource` (`Assets::with_fallback(..)`). It sits at
+  the leading edge, before the sidebar toggle, `title_bar_icon_size(theme)` square (half the
+  bar). It is a picture, not a control; a workspace or server switcher goes right after it as a
+  ghost `ControlSize::Small` button with `icon_after(IconName::ChevronDown)`. Do not draw it
+  yourself with `Avatar::logo` or an `img` in `.leading(..)`. Web kit: `img.at-title-bar__icon`
+  (`icon-small.svg`) first in the leading `.at-title-bar__side`. Set it on every platform: on
+  macOS `TitleBar` (and the web kit, through `data-platform="mac"`) leaves it out, since the
+  traffic lights hold that corner and Mac windows carry no app icon in their title bar; the Dock
+  and the menu bar name the app there.
 - Ship the generated files: `.icns` for the macOS bundle, `.ico` for the Windows executable,
   `png/<size>.png` and `icon.svg` for Linux `hicolor`, `symbolic.svg` for a tray or menu bar.
 - Beside the app's name (About, welcome card, title of a chooser) use the image at the name's
   line height, `spacing.sm` from it. Do not set the two letters as text.
-- The optional metal finish (`icon-metal.svg`) is for hero uses at 256 px and up only, never the dock,
-  taskbar or file lists.
+- The optional metal finish (`icon-metal.svg`) is for hero uses at 256 px and up only, never the
+  dock, taskbar or file lists.
 - Never recolour, outline, stretch or re-tile the mark; never set it on the metal or an ambient
   scene, only on a card above it.
 
 ## Review checklist
 
 - [ ] Symbol follows the rules above and is unique in the suite.
-- [ ] The app's release workflow runs the app-icon action and packages its output.
 - [ ] Generated by the tool; `png/16.png` legible on light and dark desktops.
 - [ ] Element colour from the list, not the agent gradient, not a neighbour's.
 - [ ] All platform files present and wired into the build (bundle, executable resource, desktop entry).

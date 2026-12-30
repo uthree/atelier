@@ -14,6 +14,24 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased: symbol-only Crystal Halo Orbit app icons
+
+### Changed
+
+- App icon design (`tools/app-icon/make_icons.py`, `tools/app-icon/apps.toml`, `doc/app-icons.md`,
+  `skills/atelier-gpui/references/app-icons.md`, `assets/app-icons/auris-studio/`,
+  `examples/common/app-icons/`, `web/app-icon.png`):
+  - Replaced the Adobe-like dark-tinted monochrome tile and numbered periodic-cell layout with a
+    symbol-only **Crystal Halo Orbit** mark: a vivid element-coloured crystal bezel surrounding a
+    shared dark optical glass lens, crossed atomic orbit rings with a glowing electron dot, and
+    pure-white two-letter Inter Display Bold initials.
+  - Removed register numbers, version numbers and full app names from the icon tile and from
+    `apps.toml`. Retired `icon-corners.svg` and `icon-medium.svg`; icons now ship `icon.svg`
+    (48 px and up), `icon-small.svg` (16–32 px, wider bezel, no orbits), `icon-macos.svg`,
+    `symbolic.svg`, `title-bar.png`, `.ico`, `.icns` and PNGs.
+  - `.github/actions/app-icon` and `make_icons.py` keep `--version` / `version:` as a deprecated
+    no-op so existing release workflows continue to work unchanged.
+
 ## Unreleased: Ctrl/Cmd+click URL and OSC 8 hyperlink opening in `atelier::terminal::TerminalView`
 
 ### Added

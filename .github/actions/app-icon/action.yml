@@ -1,17 +1,15 @@
 name: Atelier app icon
 description: >-
-  Draw an app's two-letter element mark (doc/app-icons.md) at a given release, with the .icns,
-  .ico, PNGs and SVGs, for a release build to package.
+  Draw an app's two-letter element mark (doc/app-icons.md), with the .icns, .ico, PNGs and SVGs,
+  for a build to package.
 inputs:
   slug:
     description: The app's slug in tools/app-icon/apps.toml of this repository (e.g. auris-studio).
     required: true
   version:
-    description: >-
-      The release to print in the top-right corner, e.g. v0.13.0 (shown as 0.13). Defaults to
-      the pushed tag's name.
+    description: Deprecated and ignored; icons no longer print a version number.
     required: false
-    default: ${{ github.ref_name }}
+    default: ""
   out:
     description: Directory to write into; the icons land in <out>/<slug>.
     required: false
@@ -46,10 +44,9 @@ runs:
       shell: bash
       env:
         SLUG: ${{ inputs.slug }}
-        VERSION: ${{ inputs.version }}
         OUT: ${{ inputs.out }}
       run: |
         python "$GITHUB_ACTION_PATH/../../../tools/app-icon/make_icons.py" \
-          --only "$SLUG" --version "$VERSION" --out "$OUT" --no-sheets \
+          --only "$SLUG" --out "$OUT" --no-sheets \
           --font-dir "$RUNNER_TEMP/inter-4.1"
         echo "dir=$OUT/$SLUG" >> "$GITHUB_OUTPUT"

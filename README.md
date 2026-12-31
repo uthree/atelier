@@ -94,6 +94,12 @@ For a browser or a Tauri webview, [`web/`](web/README.md) carries the same theme
 ambient backdrops as CSS, a little JavaScript and WebGPU, with the tokens written from the Rust
 theme.
 
+For [Rune](https://github.com/anomalyco/rune) native apps (including Android, iOS, desktop, and
+web), [`crates/atelier-rune`](crates/atelier-rune/README.md) maps `atelier-tokens` onto
+`rune_kit::Kit` (with `touch_kit` for 44 pt+ mobile targets), generates all `assets/icons` and
+`assets/logos` as `rune::Icon`s, and provides matching Atelier core, creator, and AI agent
+components.
+
 ## License
 
 Apache-2.0

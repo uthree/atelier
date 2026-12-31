@@ -1,0 +1,386 @@
+//! Window chrome components (`TitleBar`, `Toolbar`, `Sidebar`, `StatusBar`, `WindowFrame`)
+//! with translucent frosted glass under `Direction::Glass` and safe-area support for Android/iOS.
+
+use rune::{El, TextStyle, col, el, row, text};
+use rune_kit::Kit;
+
+use crate::theme::atelier;
+
+fn apply_chrome(mut node: El, k: &Kit) -> El {
+    let at = atelier(k);
+    node = node.fill(at.chrome);
+    if at.chrome_blur > 0.0 {
+        node = node.backdrop_blur(at.chrome_blur);
+    }
+    node
+}
+
+/// Top window title bar with leading, center, and trailing slots.
+pub struct TitleBar {
+    title: Option<String>,
+    leading: Vec<El>,
+    trailing: Vec<El>,
+    leading_inset: f32,
+}
+
+impl TitleBar {
+    /// Creates an empty title bar.
+    pub fn new() -> Self {
+        Self {
+            title: None,
+            leading: Vec::new(),
+            trailing: Vec::new(),
+            leading_inset: 0.0,
+        }
+    }
+
+    /// Sets the centered title text.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// Adds a leading child (e.g. app icon, navigation toggle, project tabs).
+    pub fn leading(mut self, child: El) -> Self {
+        self.leading.push(child);
+        self
+    }
+
+    /// Adds a trailing child (e.g. theme switcher, inspector toggle, actions).
+    pub fn trailing(mut self, child: El) -> Self {
+        self.trailing.push(child);
+        self
+    }
+
+    /// Extra leading inset in points (e.g. `cx.titlebar_inset()` on macOS).
+    pub fn leading_inset(mut self, inset: f32) -> Self {
+        self.leading_inset = inset.max(0.0);
+        self
+    }
+
+    /// Builds the title bar element.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let h = at.density.title_bar;
+
+        let mut left = row().center_y().gap(at.spacing.sm);
+        for child in self.leading {
+            left = left.child(child);
+        }
+
+        let mut right = row().center_y().gap(at.spacing.sm);
+        for child in self.trailing {
+            right = right.child(child);
+        }
+
+        let center = if let Some(t) = self.title {
+            row().grow(1.0).center().child(
+                text(t)
+                    .font(TextStyle::new(
+                        at.typography.size_md,
+                        at.typography.heading_weight,
+                    ))
+                    .color(at.text),
+            )
+        } else {
+            el().grow(1.0)
+        };
+
+        let bar = row()
+            .w_full()
+            .h(h)
+            .center_y()
+            .px(at.spacing.md)
+            .pl(at.spacing.md + self.leading_inset)
+            .gap(at.spacing.sm)
+            .border_sides([0.0, 0.0, at.hairline, 0.0], at.separator)
+            .child(left)
+            .child(center)
+            .child(right);
+
+        apply_chrome(bar, k)
+    }
+}
+
+impl Default for TitleBar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Horizontal tool strip beneath a title bar or above a workspace pane.
+pub struct Toolbar {
+    children: Vec<El>,
+    trailing: Vec<El>,
+}
+
+impl Toolbar {
+    /// Creates an empty toolbar.
+    pub fn new() -> Self {
+        Self {
+            children: Vec::new(),
+            trailing: Vec::new(),
+        }
+    }
+
+    /// Adds a leading/primary toolbar child.
+    pub fn child(mut self, child: El) -> Self {
+        self.children.push(child);
+        self
+    }
+
+    /// Adds a trailing toolbar child aligned to the right.
+    pub fn trailing(mut self, child: El) -> Self {
+        self.trailing.push(child);
+        self
+    }
+
+    /// Builds the toolbar element.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let mut bar = row()
+            .w_full()
+            .h(at.density.toolbar)
+            .center_y()
+            .px(at.spacing.md)
+            .gap(at.spacing.sm)
+            .border_sides([0.0, 0.0, at.hairline, 0.0], at.separator);
+
+        for child in self.children {
+            bar = bar.child(child);
+        }
+        if !self.trailing.is_empty() {
+            bar = bar.child(el().grow(1.0));
+            for child in self.trailing {
+                bar = bar.child(child);
+            }
+        }
+        apply_chrome(bar, k)
+    }
+}
+
+impl Default for Toolbar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Which edge a [`Sidebar`] sits on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SidebarEdge {
+    /// Leading (left) sidebar with a trailing hairline border.
+    #[default]
+    Leading,
+    /// Trailing (right) inspector/agent sidebar with a leading hairline border.
+    Trailing,
+}
+
+/// Vertical navigation or inspector sidebar.
+pub struct Sidebar {
+    width: f32,
+    edge: SidebarEdge,
+    children: Vec<El>,
+}
+
+impl Sidebar {
+    /// Creates a leading sidebar with the given width in points.
+    pub fn new(width: f32) -> Self {
+        Self {
+            width,
+            edge: SidebarEdge::Leading,
+            children: Vec::new(),
+        }
+    }
+
+    /// Places the sidebar on the leading or trailing edge.
+    pub fn edge(mut self, edge: SidebarEdge) -> Self {
+        self.edge = edge;
+        self
+    }
+
+    /// Appends a child element.
+    pub fn child(mut self, child: El) -> Self {
+        self.children.push(child);
+        self
+    }
+
+    /// Builds the sidebar element.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let border_sides = match self.edge {
+            SidebarEdge::Leading => [0.0, at.hairline, 0.0, 0.0],
+            SidebarEdge::Trailing => [0.0, 0.0, 0.0, at.hairline],
+        };
+        let mut pane = col()
+            .w(self.width)
+            .h_full()
+            .padding(at.spacing.md)
+            .gap(at.spacing.sm)
+            .border_sides(border_sides, at.separator);
+        for child in self.children {
+            pane = pane.child(child);
+        }
+        apply_chrome(pane, k)
+    }
+}
+
+/// Compact bottom status bar.
+pub struct StatusBar {
+    leading: Vec<El>,
+    trailing: Vec<El>,
+}
+
+impl StatusBar {
+    /// Creates an empty status bar.
+    pub fn new() -> Self {
+        Self {
+            leading: Vec::new(),
+            trailing: Vec::new(),
+        }
+    }
+
+    /// Adds a leading status item.
+    pub fn leading(mut self, child: El) -> Self {
+        self.leading.push(child);
+        self
+    }
+
+    /// Adds a trailing status item.
+    pub fn trailing(mut self, child: El) -> Self {
+        self.trailing.push(child);
+        self
+    }
+
+    /// Builds the status bar element.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let mut bar = row()
+            .w_full()
+            .h(at.density.status_bar)
+            .center_y()
+            .px(at.spacing.md)
+            .gap(at.spacing.md)
+            .border_sides([at.hairline, 0.0, 0.0, 0.0], at.separator);
+
+        for child in self.leading {
+            bar = bar.child(child);
+        }
+        bar = bar.child(el().grow(1.0));
+        for child in self.trailing {
+            bar = bar.child(child);
+        }
+        apply_chrome(bar, k)
+    }
+}
+
+impl Default for StatusBar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Top-level Atelier window frame: optional title bar, body (sidebar + content + inspector),
+/// optional status bar, and optional safe-area insets (for Android/iOS notches and home bars).
+pub struct WindowFrame {
+    title_bar: Option<El>,
+    toolbar: Option<El>,
+    sidebar: Option<El>,
+    content: El,
+    inspector: Option<El>,
+    status_bar: Option<El>,
+    safe_area: [f32; 4],
+}
+
+impl WindowFrame {
+    /// Creates a window frame around the main `content` element.
+    pub fn new(content: El) -> Self {
+        Self {
+            title_bar: None,
+            toolbar: None,
+            sidebar: None,
+            content,
+            inspector: None,
+            status_bar: None,
+            safe_area: [0.0; 4],
+        }
+    }
+
+    /// Attaches a title bar at the top.
+    pub fn title_bar(mut self, bar: El) -> Self {
+        self.title_bar = Some(bar);
+        self
+    }
+
+    /// Attaches a toolbar beneath the title bar.
+    pub fn toolbar(mut self, bar: El) -> Self {
+        self.toolbar = Some(bar);
+        self
+    }
+
+    /// Attaches a leading sidebar.
+    pub fn sidebar(mut self, sidebar: El) -> Self {
+        self.sidebar = Some(sidebar);
+        self
+    }
+
+    /// Attaches a trailing inspector or agent panel.
+    pub fn inspector(mut self, inspector: El) -> Self {
+        self.inspector = Some(inspector);
+        self
+    }
+
+    /// Attaches a status bar at the bottom.
+    pub fn status_bar(mut self, bar: El) -> Self {
+        self.status_bar = Some(bar);
+        self
+    }
+
+    /// Applies mobile safe-area insets `[top, right, bottom, left]` (from `cx.safe_area()`).
+    pub fn safe_area(mut self, insets: [f32; 4]) -> Self {
+        self.safe_area = insets;
+        self
+    }
+
+    /// Builds the full-window frame element.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let [top, right, bottom, left] = self.safe_area;
+
+        let mut body = row().w_full().grow(1.0).min_h(0.0);
+        if let Some(sb) = self.sidebar {
+            body = body.child(sb);
+        }
+        body = body.child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .min_h(0.0)
+                .h_full()
+                .fill(at.surface)
+                .child(self.content),
+        );
+        if let Some(insp) = self.inspector {
+            body = body.child(insp);
+        }
+
+        let mut root = col()
+            .w_full()
+            .h_full()
+            .fill(at.background)
+            .pt(top)
+            .pb(bottom)
+            .px(right)
+            .pl(left);
+        if let Some(tb) = self.title_bar {
+            root = root.child(tb);
+        }
+        if let Some(tb) = self.toolbar {
+            root = root.child(tb);
+        }
+        root = root.child(body);
+        if let Some(sb) = self.status_bar {
+            root = root.child(sb);
+        }
+        root
+    }
+}

@@ -1,8 +1,9 @@
-//! Agent surfaces: the side panel, the transcript and the composer.
+//! Agent surfaces: the side panel, the conversation view, the transcript rows and the composer.
 //!
 //! The pieces are presentational and take plain values, so an application maps its own
-//! conversation model onto them; nothing here knows how a model is called. The rules they
-//! follow:
+//! conversation model onto them; nothing here knows how a model is called. The exception is the
+//! `agents` feature: `AgentConnection` runs a coding-agent CLI through `atelier-agents` and
+//! `AgentFeed` maps its events onto a [`ChatView`]. The rules they follow:
 //!
 //! * **The AI has one colour.** [`crate::Colors::agent`] marks what the agent did or is doing —
 //!   its avatar, running work, its edits. Nothing else uses it, so it keeps meaning something.
@@ -15,19 +16,39 @@
 //! * **Tool work is collapsed by default** and grouped, so a long turn reads as its answer.
 //! * **Approvals name the object and the verb**, with the safe choice as the default.
 
+mod activity;
+mod approval;
+mod chat;
+mod choice;
 mod code;
 mod composer;
+mod conversations;
+mod cost;
 mod effort;
 mod label;
 mod panel;
+mod queue;
+mod report;
+#[cfg(feature = "agents")]
+mod runner;
 mod transcript;
 mod usage;
 
+pub use activity::{AgentActivity, AgentPhase, ChangeKind, ChangedFiles, FileChange, PlanView};
+pub use approval::{ApprovalDialog, PermissionMode, PermissionPicker};
+pub use chat::{ChatAttachment, ChatEntry, ChatEvent, ChatView, CustomEntry, Decision, EntryId};
+pub use choice::{Choice, ChoiceCard};
 pub use code::{CodeBlock, DiffBlock, DiffLine};
 pub use composer::{AskBar, Composer, ContextChip, SuggestionChip};
+pub use conversations::{Conversation, ConversationList};
+pub use cost::{RunCost, TimingBreakdown, ToolTiming, format_exact, format_timing};
 pub use effort::{EffortButton, EffortPicker};
 pub use label::AgentLabel;
 pub use panel::{AgentPanel, AgentToggle, ConversationRow};
+pub use queue::{MessageQueue, QueuedMessage};
+pub use report::{RunIssue, RunIssueKind, RunReport, format_failed_tools};
+#[cfg(feature = "agents")]
+pub use runner::{AgentConnection, AgentFeed, usage_limit, usage_meter};
 pub use transcript::{
     ApprovalCard, AssistantMessage, ChatNotice, NoticeKind, ReasoningBlock, ThinkingIndicator,
     ToolCall, ToolGroup, ToolState, UserMessage,

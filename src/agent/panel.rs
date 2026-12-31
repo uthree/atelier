@@ -16,6 +16,9 @@ use crate::strings::ActiveStrings;
 use crate::text::{Label, TextColor, TextSize};
 use crate::theme::ActiveTheme;
 
+/// How wide the composer stands in an empty conversation.
+const CENTRED_WIDTH: f32 = 640.;
+
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// The side panel: a header with the conversation's title and status, a scrolling transcript,
@@ -32,8 +35,12 @@ pub struct AgentPanel {
     logo: Option<IconSource>,
     actions: Vec<AnyElement>,
     transcript: Vec<AnyElement>,
+    chat: Option<AnyElement>,
     composer: Option<AnyElement>,
     empty: Option<AnyElement>,
+    centred: bool,
+    heading: Option<SharedString>,
+    hint: Option<SharedString>,
     on_close: Option<ClickHandler>,
 }
 
@@ -48,8 +55,12 @@ impl AgentPanel {
             logo: None,
             actions: Vec::new(),
             transcript: Vec::new(),
+            chat: None,
             composer: None,
             empty: None,
+            centred: false,
+            heading: None,
+            hint: None,
             on_close: None,
         }
     }
@@ -85,9 +96,41 @@ impl AgentPanel {
         self
     }
 
-    /// What to show when the transcript is empty: a greeting and suggestions.
+    /// Put a conversation view — usually an `Entity<`[`super::ChatView`]`>` — where the
+    /// transcript goes. It scrolls itself and follows the conversation, so rows given with
+    /// [`AgentPanel::entry`] and the empty state are left out.
+    pub fn chat(mut self, chat: impl IntoElement) -> Self {
+        self.chat = Some(chat.into_any_element());
+        self
+    }
+
+    /// What to show when the transcript is empty: suggestions, or a notice while it loads.
     pub fn empty_state(mut self, empty: impl IntoElement) -> Self {
         self.empty = Some(empty.into_any_element());
+        self
+    }
+
+    /// Say the conversation has no messages yet: the composer stands in the middle of the panel,
+    /// under [`AgentPanel::heading`] if there is one, with the empty state (suggestions, a
+    /// loading or error notice) below it. Pass `false` once the first message is sent and the
+    /// composer goes back to the foot of the transcript.
+    ///
+    /// Only the application knows when a [`super::ChatView`] is empty, so this is not inferred.
+    pub fn centred(mut self, empty: bool) -> Self {
+        self.centred = empty;
+        self
+    }
+
+    /// A heading over the centred composer: what this conversation is for ("Arrange this
+    /// song"), never a greeting. Shown only while [`AgentPanel::centred`].
+    pub fn heading(mut self, heading: impl Into<SharedString>) -> Self {
+        self.heading = Some(heading.into());
+        self
+    }
+
+    /// A line under the heading: what the agent can do here.
+    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
+        self.hint = Some(hint.into());
         self
     }
 
@@ -123,6 +166,38 @@ impl RenderOnce for AgentPanel {
             status = status.detail(detail);
         }
         let empty = self.transcript.is_empty();
+        // An empty conversation is a question waiting to be asked: the composer stands in the
+        // middle, under its heading, and the transcript's place (with the empty state) is below.
+        let centred = self.centred;
+        let heading = (centred && (self.heading.is_some() || self.hint.is_some())).then(|| {
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .text_center()
+                .gap(theme.spacing.xs)
+                .px(theme.spacing.lg)
+                .pb(theme.spacing.lg)
+                .children(
+                    self.heading
+                        .map(|heading| Label::new(heading).size(TextSize::XLarge).heading_weight()),
+                )
+                .children(self.hint.map(|hint| {
+                    Label::new(hint)
+                        .size(TextSize::Small)
+                        .color(TextColor::Muted)
+                }))
+        });
+        let mut composer = self.composer;
+        let centred_composer = centred.then(|| composer.take()).flatten().map(|composer| {
+            div()
+                .flex_none()
+                .w_full()
+                .max_w(px(CENTRED_WIDTH))
+                .mx_auto()
+                .px(theme.spacing.lg)
+                .child(composer)
+        });
 
         div()
             .id(self.id.clone())
@@ -196,21 +271,30 @@ impl RenderOnce for AgentPanel {
                         )),
                 )
             })
-            .child(
-                div()
-                    .id((self.id.clone(), "transcript"))
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .px(theme.density.panel_padding)
-                    .py(theme.spacing.lg)
-                    .gap(theme.spacing.lg)
-                    .children(self.transcript)
-                    .when(empty, |body| body.children(self.empty)),
-            )
-            .children(self.composer.map(|composer| {
+            .when(centred, |panel| {
+                panel
+                    .child(div().flex_1().min_h(theme.spacing.xl))
+                    .children(heading)
+                    .children(centred_composer)
+            })
+            .map(|panel| match self.chat {
+                Some(chat) => panel.child(div().flex().flex_col().flex_1().min_h_0().child(chat)),
+                None => panel.child(
+                    div()
+                        .id((self.id.clone(), "transcript"))
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .px(theme.density.panel_padding)
+                        .py(theme.spacing.lg)
+                        .gap(theme.spacing.lg)
+                        .children(self.transcript)
+                        .when(empty, |body| body.children(self.empty)),
+                ),
+            })
+            .children(composer.map(|composer| {
                 div()
                     .flex_none()
                     .px(theme.spacing.sm)
@@ -311,15 +395,19 @@ impl RenderOnce for AgentToggle {
     }
 }
 
-/// A row in the conversation history.
+/// A row in the conversation history: the title and when it was last used, and with
+/// [`ConversationRow::preview`] a second line from the conversation. [`super::ConversationList`]
+/// draws a list of them with search and a new-conversation button.
 #[derive(IntoElement)]
 pub struct ConversationRow {
     id: ElementId,
     title: SharedString,
     time: SharedString,
+    preview: Option<SharedString>,
     selected: bool,
     status: AgentStatus,
     on_click: Option<ClickHandler>,
+    on_more: Option<ClickHandler>,
 }
 
 impl ConversationRow {
@@ -333,10 +421,28 @@ impl ConversationRow {
             id: id.into(),
             title: title.into(),
             time: time.into(),
+            preview: None,
             selected: false,
             status: AgentStatus::Idle,
             on_click: None,
+            on_more: None,
         }
+    }
+
+    /// A second, muted line: the start of the last message.
+    pub fn preview(mut self, preview: impl Into<SharedString>) -> Self {
+        self.preview = Some(preview.into());
+        self
+    }
+
+    /// A "More actions" button at the trailing end, for a menu of rename, archive and delete.
+    /// The click event carries the position to open the menu at.
+    pub fn on_more(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_more = Some(Box::new(handler));
+        self
     }
 
     /// Selected.
@@ -370,6 +476,61 @@ impl RenderOnce for ConversationRow {
             self.status,
             AgentStatus::Running | AgentStatus::AwaitingApproval
         );
+        let more = self.on_more.map(|handler| {
+            Button::icon_only((self.id.clone(), "more"), IconName::More)
+                .variant(crate::button::ButtonVariant::Ghost)
+                .size(crate::button::ControlSize::Small)
+                .tooltip(cx.strings().more_actions.clone())
+                .on_click(handler)
+        });
+        let two_lines = self.preview.is_some();
+        // The row is a button too: a press on "More" stays with it.
+        let more = more.map(|more| {
+            div()
+                .flex_none()
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(more)
+        });
+        let first = div()
+            .flex()
+            .items_center()
+            .gap(theme.spacing.sm)
+            .w_full()
+            .min_w_0()
+            .when(!two_lines, |line| line.h_full())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme.typography.size_md)
+                    .text_color(colors.text)
+                    .when(two_lines, |title| {
+                        title.font_weight(theme.typography.label_weight)
+                    })
+                    .child(self.title),
+            )
+            .when(live, |line| line.child(AgentStatusLabel::new(self.status)))
+            .when(!live, |line| {
+                line.child(
+                    Label::new(self.time)
+                        .size(TextSize::XSmall)
+                        .color(TextColor::Faint),
+                )
+            })
+            .children(more);
+        // Each line is a row of the row's own width, so both truncate at its end.
+        let second = self.preview.map(|preview| {
+            div().flex().w_full().min_w_0().overflow_hidden().child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme.typography.size_sm)
+                    .text_color(colors.text_muted)
+                    .child(preview.split_whitespace().collect::<Vec<_>>().join(" ")),
+            )
+        });
         let mut row = focusable(
             div().id(self.id.clone()),
             &self.id,
@@ -379,32 +540,20 @@ impl RenderOnce for ConversationRow {
             cx,
         )
         .flex()
-        .items_center()
-        .gap(theme.spacing.sm)
-        .h(theme.density.row)
+        .flex_col()
+        .justify_center()
+        .gap(theme.spacing.xxs)
+        .when(two_lines, |row| row.py(theme.spacing.xs))
+        .when(!two_lines, |row| row.h(theme.density.row))
+        .min_w_0()
         .px(theme.spacing.sm)
         .rounded(theme.shape.radius_sm)
         .when(self.selected, |row| row.bg(colors.selected))
         .when(!self.selected, |row| {
             row.hover(move |style| style.bg(hover))
         })
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_size(theme.typography.size_md)
-                .text_color(colors.text)
-                .child(self.title),
-        )
-        .when(live, |row| row.child(AgentStatusLabel::new(self.status)))
-        .when(!live, |row| {
-            row.child(
-                Label::new(self.time)
-                    .size(TextSize::XSmall)
-                    .color(TextColor::Faint),
-            )
-        });
+        .child(first)
+        .children(second);
         if let Some(handler) = self.on_click {
             row = row.on_click(handler);
         }

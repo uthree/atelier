@@ -6,8 +6,16 @@
 [dependencies]
 gpui = { package = "gpui-pre", version = "=0.3.10" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.10" }
-atelier = { git = "https://github.com/uthree/design-language" }   # or { path = "../design-language" }
+atelier = { git = "https://github.com/uthree/atelier", tag = "v0.4.0" }
 ```
+
+Pin a release tag (`vX.Y.Z`, the crate's version; each has a section in `CHANGELOG.md`), or a
+`rev` for a fix that is not released yet. To build against a local checkout, add
+`[patch."https://github.com/uthree/atelier"] atelier = { path = "../atelier" }`
+instead of changing the line. `default-features = false` drops the `gpu` feature (wgpu): the
+liquid metal, ambient backdrops and 3-D plots then draw on the CPU. `features =
+["runtime-shaders"]` lets a Mac without full Xcode build. `use atelier::prelude::*` brings in the
+theme, the `cx.theme()` / `cx.strings()` traits and the everyday components.
 
 Atelier pins gpui to the gpui-pre snapshot `=0.3.10`, the one Auris Studio uses, so both resolve
 to one gpui. gpui-pre is the Zed snapshot gpui-component's author publishes; the crate is still
@@ -140,6 +148,8 @@ with the component and the hook it now has:
 | an opaque title bar on Windows so DWM's caption buttons do not show through | built into `TitleBar` under the acrylic backdrop |
 | `ClaimVisualizationActivation` bound to Enter/Space per area | nothing: controls claim the keys (`AtelierControl`) |
 | `agent_components::selectable_text` and a redrawn user bubble | `UserMessage::new(text).id(..)`; `SelectableText` elsewhere |
+| a transcript whose selection stops at each message or block | wrap the transcript's column in `SelectionScope::new(id).scroll(&handle)` (`ChatView` is one already) |
+| `log_panel.rs` rows of a `SelectableText` per message | `LogView` with `LogLine::new(record, message).time(..).level(..).source(..)`; its whole-log copy stays an app `CopyButton` |
 | copy buttons swapping their own label (`workshop_copy_button`) | `CopyButton::new(id, text).label(..).copied_label(..)` |
 | `audio_player.rs` for seek, volume, mute, loading | `AudioPlayer::on_seek/on_volume/on_mute/loading` |
 | `composer_frame` (a warning-coloured frame, a notice row, attach greyed) | `Composer::tone(..)`, `.notice(..)`, `.attach_disabled(..)` |

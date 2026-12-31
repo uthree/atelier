@@ -30,9 +30,35 @@ mark; the picked model's mark also stands on the picker and as the avatar of its
 The composer takes typing (a stand-in for the application's own input: no selection or input
 method): `:thi` opens emoji suggestions, Up and Down move through them, Tab or Enter puts 🤔 in,
 and Enter sends the message into the transcript. `--draft "いい感じ :thi"` starts with text typed.
-Pictured with the model picker open.
+The sessions are a `ConversationList`; `--search piano` filters it. `--ask single` or
+`--ask multiple` ends the turn on a question (`ChatEntry::choices`) instead of an approval,
+`--queue` puts two messages in the `MessageQueue` above the composer, and `--short` keeps only
+what the two speakers said, to read the answer's Markdown whole. Pictured with the model picker
+open.
 
 ![Agent desktop](images/agent-desktop.png)
+
+## agent_cli — a real coding-agent CLI in the conversation
+
+```bash
+cargo build -p atelier-agents-mock
+cargo run --example agent_cli --features agents -- --mock
+cargo run --example agent_cli --features agents -- --provider codex --cwd ~/src/project
+```
+
+Where `agent_desktop` is drawn from fixed data, this one runs an agent: `atelier-agents` starts
+Claude Code, Codex, OpenCode or Antigravity CLI (`--provider claude|codex|opencode|agy`) and
+`AgentConnection` shows what it does in a `ChatView`. Answers stream in, tool calls open onto
+their input and output, permission requests arrive as approval cards whose answer goes back to
+the CLI, and Stop interrupts the turn. Messages sent during a turn wait above the composer and go
+when it ends. The ring beside the model is what is left of the plan, as Claude Code and Codex
+report it; hover it for each limit and when it resets. With `--mock` the CLI is `atelier-agents-mock` playing the demo scenario, so
+nothing needs an account: the first chip edits a file after asking, the last one fails.
+`--prompt` sends a first message. Pictured on the mock, waiting for an approval.
+
+![Agent CLI](images/agent-cli.png)
+
+![Agent desktop, a question with the queue under it](images/agent-desktop-ask.png)
 
 ## instrument_lab — a physical-model instrument
 
@@ -72,7 +98,8 @@ again. Empty space or the scroll wheel pans. Run steps through the graph in depe
 shows each node's state and the sampler's progress, and reuses unchanged nodes on the next run.
 Port and wire colours come from `colors.ports`, with the type also named on the port, in a tooltip
 and in the legend. The loudness node was added by the assistant: it is drawn dashed in the agent
-colour with Keep and Undo on the node, and the assistant panel holds the conversation.
+colour with Keep and Undo on the node, and the assistant panel holds the conversation. The graph
+itself is `atelier::graph::NodeCanvas`; the example keeps only what the nodes mean.
 
 ![Node editor](images/node-editor.png)
 
@@ -270,9 +297,10 @@ screen, already laid out at its final size, fades in over it (`Morph`; captured 
 
 ```bash
 cargo run --example preferences -- --page general|voice|assistant|keys
+cargo run --example preferences -- --search 保存
 ```
 
-The shape Auris Studio's settings take: pages in a sidebar that scrolls, with search first, two
+The shape Auris Studio's settings take, drawn by `PreferencesWindow`: pages in a sidebar that scrolls, with search first, two
 lines of description per page and the setup guide last; each page a header and groups of
 labelled fields in a readable column (`density.form_width`), labels above fields and beside
 switches; the page's actions at its foot with Save at the trailing end; and a status bar that
@@ -282,6 +310,14 @@ outline sits on the "クラウド" segment after tabbing to it.
 ![Preferences, voice synthesis, keyboard focus on a segment](images/preferences.png)
 
 ![Preferences, voice synthesis, with a field error](images/preferences-voice.png)
+
+Typing in the search field (the window takes keys as soon as it opens) lists every setting that
+matches each word, under a link to its page. The keys page is a `KeybindingList`: press a key to
+record a new one, Esc cancels, and a key two commands share is flagged on both.
+
+![Preferences, searching for 保存](images/preferences-search.png)
+
+![Preferences, key bindings](images/preferences-keys.png)
 
 ## control_legend — which control for which concept
 

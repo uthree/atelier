@@ -3,13 +3,15 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Bounds, ElementId, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
-    Styled, Transformation, Window, canvas, div, fill, linear_color_stop, linear_gradient,
-    percentage, point, prelude::FluentBuilder, px, size, svg,
+    App, Bounds, ClickEvent, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement,
+    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Transformation, Window,
+    canvas, div, fill, linear_color_stop, linear_gradient, percentage, point,
+    prelude::FluentBuilder, px, size, svg,
 };
 
 use crate::icon::{Icon, IconName, IconSource};
 use crate::motion::looping;
+use crate::strings::ActiveStrings;
 use crate::theme::{ActiveTheme, Theme};
 
 /// The meaning of a badge or notice. Keep most badges [`Tone::Neutral`]: a row of coloured
@@ -295,14 +297,28 @@ impl RenderOnce for Divider {
     }
 }
 
-/// A level meter: green to yellow to red, with a peak hold line.
+/// A level meter: green to yellow to red, with a peak hold line and a clip light.
+///
+/// Levels are positions from 0 to 1 on the meter's own scale. Signal in dBFS goes through
+/// [`LevelMeter::position`] (or [`LevelMeter::db`]), whose scale gives the working range room:
+/// green up to −6 dB, yellow up to full scale, red only over it, down to a floor of −60 dB.
+///
+/// A vertical meter fills the height its parent gives it, stretched or not; a horizontal one
+/// the width.
 #[derive(IntoElement)]
 pub struct LevelMeter {
     level: f32,
     peak: Option<f32>,
+    clipped: bool,
     vertical: bool,
     thickness: Pixels,
 }
+
+/// The quietest level a meter shows, in dBFS; anything at or below it is an empty meter.
+pub const METER_FLOOR_DB: f32 = -60.;
+
+/// Points on the meter's dB scale: (dBFS, position). Straight between them.
+const METER_SCALE: [(f32, f32); 4] = [(METER_FLOOR_DB, 0.), (-6., 0.7), (0., 0.9), (6., 1.)];
 
 impl LevelMeter {
     /// A meter showing `level`, from 0 (silence) to 1 (full scale), on the display's own curve.
@@ -310,9 +326,32 @@ impl LevelMeter {
         Self {
             level: level.clamp(0., 1.),
             peak: None,
+            clipped: false,
             vertical: true,
             thickness: px(6.),
         }
+    }
+
+    /// A meter showing a level in dBFS, on the scale of [`LevelMeter::position`].
+    pub fn db(db: f32) -> Self {
+        Self::new(Self::position(db))
+    }
+
+    /// Where `db` (dBFS) sits on a meter: 0 at the floor of −60 dB and below (and for −∞ or
+    /// NaN), 0.7 at −6 dB where green turns yellow, 0.9 at full scale where yellow turns red,
+    /// 1 at +6 dB.
+    pub fn position(db: f32) -> f32 {
+        if db.is_nan() || db <= METER_FLOOR_DB {
+            return 0.;
+        }
+        let db = db.min(METER_SCALE[3].0);
+        METER_SCALE
+            .windows(2)
+            .find(|pair| db <= pair[1].0)
+            .map_or(1., |pair| {
+                let ((low_db, low), (high_db, high)) = (pair[0], pair[1]);
+                low + (db - low_db) / (high_db - low_db) * (high - low)
+            })
     }
 
     /// Change the level, keeping the other settings.
@@ -324,6 +363,19 @@ impl LevelMeter {
     /// Peak hold position.
     pub fn peak(mut self, peak: f32) -> Self {
         self.peak = Some(peak.clamp(0., 1.));
+        self
+    }
+
+    /// Peak hold in dBFS.
+    pub fn peak_db(self, db: f32) -> Self {
+        self.peak(Self::position(db))
+    }
+
+    /// Light the clip light at the hot end: the signal went over since the person last
+    /// cleared it. The latch is the application's, as an engine's clip flag is; put it out when
+    /// they click the meter or its strip, never on a timer, so a clip heard once is not missed.
+    pub fn clipped(mut self, clipped: bool) -> Self {
+        self.clipped = clipped;
         self
     }
 
@@ -343,13 +395,17 @@ impl LevelMeter {
 /// Where the meter turns from safe to hot, and from hot to clipping.
 const METER_ZONES: [f32; 2] = [0.7, 0.9];
 
+/// How long the clip light is along the meter.
+const CLIP_LIGHT: Pixels = px(3.);
+
 impl RenderOnce for LevelMeter {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let track = theme.colors.sunken;
         let colors = theme.colors.meter;
         let peak_color = theme.colors.text;
-        let (level, peak, vertical) = (self.level, self.peak, self.vertical);
+        let clip_color = theme.colors.danger;
+        let (level, peak, clipped, vertical) = (self.level, self.peak, self.clipped, self.vertical);
         let element = canvas(
             |_, _, _| {},
             move |bounds: Bounds<Pixels>, _, window, _| {
@@ -380,16 +436,29 @@ impl RenderOnce for LevelMeter {
                         window.paint_quad(fill(span(from, to), *color));
                     }
                 }
-                if let Some(peak) = peak {
+                if let Some(peak) = peak.filter(|peak| *peak > 0.001) {
                     let at = (peak - 0.012).max(0.);
                     window.paint_quad(fill(span(at, at + 0.012), peak_color));
                 }
+                // At the end the signal grows towards, where a console's own light sits.
+                if clipped && length > px(0.) {
+                    let light = (CLIP_LIGHT / length).min(1.);
+                    window.paint_quad(fill(span(1. - light, 1.), clip_color));
+                }
             },
-        );
-        if self.vertical {
-            element.w(self.thickness).h_full()
+        )
+        // Pinned to all four sides of its frame, so it takes the frame's size however that was
+        // arrived at: a stretched row has a height to fill, but none a percentage can resolve.
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left_0()
+        .right_0();
+        let frame = div().relative().flex_none().child(element);
+        if vertical {
+            frame.w(self.thickness).h_full().min_h(px(16.))
         } else {
-            element.h(self.thickness).w_full()
+            frame.h(self.thickness).w_full().min_w(px(16.))
         }
     }
 }
@@ -473,5 +542,251 @@ impl RenderOnce for StatusDot {
             .size(self.size)
             .rounded(self.size / 2.)
             .bg(self.color)
+    }
+}
+
+type ResetHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// A mode that is on, shown only while it is, which a press turns off: "MIDI +1 oct", "Voice
+/// input", "Loop". It reads as a [`Badge`] with a close mark, and the press puts things back to
+/// normal at once, with nothing to confirm.
+///
+/// ```ignore
+/// (self.octave != 0).then(|| {
+///     ModeChip::new("octave", format!("MIDI {:+} oct", self.octave))
+///         .on_reset(cx.listener(|this, _, _, cx| { this.octave = 0; cx.notify(); }))
+/// })
+/// ```
+#[derive(IntoElement)]
+pub struct ModeChip {
+    id: ElementId,
+    label: SharedString,
+    tone: Tone,
+    icon: Option<IconName>,
+    tooltip: Option<SharedString>,
+    on_reset: Option<ResetHandler>,
+}
+
+impl ModeChip {
+    /// A chip naming the mode that is on, in the accent tone.
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            tone: Tone::Accent,
+            icon: None,
+            tooltip: None,
+            on_reset: None,
+        }
+    }
+
+    /// The chip's tone: [`Tone::Warning`] for a mode that changes what is recorded.
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    /// A leading icon for the mode: a microphone for voice input.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// What a press does, for the tooltip ("Back to the keyboard's octave"). Defaults to
+    /// [`crate::Strings::turn_off`].
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// Called on a press: turn the mode off.
+    pub fn on_reset(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_reset = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ModeChip {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let (foreground, wash) = self.tone.colors(theme);
+        let height = theme.typography.size_xs + theme.spacing.sm + px(4.);
+        let radius = if theme.shape.capsule_controls {
+            height / 2.
+        } else {
+            theme.shape.radius_xs
+        };
+        let tooltip = self
+            .tooltip
+            .unwrap_or_else(|| cx.strings().turn_off.clone());
+        let strong = foreground.opacity(0.18);
+        crate::focus::focusable(
+            div().id(self.id.clone()),
+            &self.id,
+            self.on_reset.is_none(),
+            radius,
+            window,
+            cx,
+        )
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme.spacing.xs)
+        .h(height)
+        .pl(theme.spacing.sm - theme.spacing.xxs)
+        .pr(theme.spacing.xs)
+        .rounded(radius)
+        .bg(wash)
+        .text_size(theme.typography.size_xs)
+        .font_weight(theme.typography.label_weight)
+        .text_color(foreground)
+        .cursor_pointer()
+        .hover(move |style| style.bg(strong))
+        .children(self.icon.map(|icon| {
+            Icon::new(icon)
+                .size(theme.typography.size_xs)
+                .color(foreground)
+        }))
+        .child(self.label)
+        .child(Icon::new(IconName::Close).size(px(10.)).color(foreground))
+        .tooltip(move |window, cx| crate::Tooltip::new(tooltip.clone()).build(window, cx))
+        .when_some(self.on_reset, |chip, handler| chip.on_click(handler))
+    }
+}
+
+/// A compact pill for a status bar that shows a live external connection — such as an external
+/// coding agent bridged over MCP — and whether it is currently working.
+///
+/// Hide it when nothing is connected so the status bar stays quiet during ordinary offline work.
+/// Idle connections pair a [`StatusDot`] with the client name or count; active work swaps the dot
+/// for a [`Spinner`] and lifts the label into the active tone, so state is never colour alone.
+///
+/// ```ignore
+/// live_connection.map(|conn| {
+///     LiveIndicator::new("live-mcp", conn.label())
+///         .active(conn.busy)
+///         .tooltip(conn.tooltip())
+/// })
+/// ```
+#[derive(IntoElement)]
+pub struct LiveIndicator {
+    id: ElementId,
+    label: SharedString,
+    active: bool,
+    tone: Tone,
+    active_tone: Tone,
+    tooltip: Option<SharedString>,
+    max_width: Pixels,
+}
+
+impl LiveIndicator {
+    /// A live connection indicator labelled `label` (for example `"MCP · Claude Code"` or
+    /// `"MCP (2)"`).
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            active: false,
+            tone: Tone::Success,
+            active_tone: Tone::Accent,
+            tooltip: None,
+            max_width: px(180.),
+        }
+    }
+
+    /// Whether a request or tool call is running right now; swaps the dot for a [`Spinner`].
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    /// Tone of the idle dot; defaults to [`Tone::Success`].
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    /// Tone of the spinner and label while [`LiveIndicator::active`] is true; defaults to
+    /// [`Tone::Accent`].
+    pub fn active_tone(mut self, tone: Tone) -> Self {
+        self.active_tone = tone;
+        self
+    }
+
+    /// Tooltip listing the connected clients or what the connection is doing.
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// Maximum pill width before truncating the label; 180 px by default.
+    pub fn max_width(mut self, max_width: Pixels) -> Self {
+        self.max_width = max_width;
+        self
+    }
+}
+
+impl RenderOnce for LiveIndicator {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let idle_color = self.tone.colors(theme).0;
+        let active_color = self.active_tone.colors(theme).0;
+        let height = theme.typography.size_xs + theme.spacing.sm;
+        let radius = if theme.shape.capsule_controls {
+            height / 2.
+        } else {
+            theme.shape.radius_xs
+        };
+        let marker = if self.active {
+            Spinner::new((self.id.clone(), "spinner"))
+                .size(px(10.))
+                .color(active_color)
+                .into_any_element()
+        } else {
+            StatusDot::new(idle_color).size(px(6.)).into_any_element()
+        };
+        let text_color = if self.active {
+            active_color
+        } else {
+            theme.colors.text_muted
+        };
+        crate::focus::selector(div().id(self.id.clone()), &self.id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme.spacing.xs)
+            .h(height)
+            .max_w(self.max_width)
+            .px(theme.spacing.sm - theme.spacing.xxs)
+            .rounded(radius)
+            .bg(theme.colors.sunken)
+            .text_size(theme.typography.size_xs)
+            .font_weight(theme.typography.label_weight)
+            .text_color(text_color)
+            .child(marker)
+            .child(div().min_w_0().truncate().child(self.label))
+            .when_some(self.tooltip, |pill, tip| {
+                pill.tooltip(move |window, cx| crate::Tooltip::new(tip.clone()).build(window, cx))
+            })
+    }
+}
+
+#[cfg(test)]
+mod meter_tests {
+    use super::LevelMeter;
+
+    #[test]
+    fn the_scale_keeps_its_zones_on_round_numbers() {
+        assert_eq!(LevelMeter::position(f32::NEG_INFINITY), 0.);
+        assert_eq!(LevelMeter::position(f32::NAN), 0.);
+        assert_eq!(LevelMeter::position(-80.), 0.);
+        assert!((LevelMeter::position(-6.) - 0.7).abs() < 1e-6);
+        assert!((LevelMeter::position(0.) - 0.9).abs() < 1e-6);
+        assert!((LevelMeter::position(3.) - 0.95).abs() < 1e-6);
+        assert_eq!(LevelMeter::position(12.), 1.);
+        assert!(LevelMeter::position(-33.) > 0.3 && LevelMeter::position(-33.) < 0.4);
     }
 }

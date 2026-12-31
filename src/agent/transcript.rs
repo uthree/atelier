@@ -12,11 +12,12 @@ use crate::button::{Button, ButtonVariant, ControlSize};
 use crate::display::{Avatar, Spinner};
 use crate::focus::focusable;
 use crate::icon::{Icon, IconName, IconSource};
+use crate::markdown::Markdown;
 use crate::motion::{appear, chevron, looping, reveal, transition};
 use crate::selectable::SelectableText;
 use crate::strings::ActiveStrings;
 use crate::text::{Label, TextColor, TextSize};
-use crate::theme::{ActiveTheme, Theme};
+use crate::theme::ActiveTheme;
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
@@ -133,7 +134,10 @@ impl RenderOnce for UserMessage {
             .pl(theme.spacing.xxl)
             .when(!self.attachments.is_empty(), |column| {
                 column.child(
+                    // As wide as the column at most, so a long file name is cut rather than
+                    // pushing its chip past the panel's leading edge.
                     div()
+                        .max_w_full()
                         .flex()
                         .flex_wrap()
                         .justify_end()
@@ -161,9 +165,9 @@ impl RenderOnce for UserMessage {
 
 /// What the agent answered: full-width prose under a small identity line.
 ///
-/// The body understands the little Markdown a chat answer needs — paragraphs, `-` bullets,
-/// `#` headings and fenced code. An application with a real Markdown view passes it with
-/// [`AssistantMessage::body`] instead.
+/// The body is drawn as [`crate::Markdown`]: paragraphs, headings, lists, quotes, code, tables
+/// and links. An application with a view of its own passes it with [`AssistantMessage::body`]
+/// instead.
 #[derive(IntoElement)]
 pub struct AssistantMessage {
     id: Option<ElementId>,
@@ -257,105 +261,18 @@ impl AssistantMessage {
     }
 }
 
-fn prose(text: &str, id: Option<&ElementId>, theme: &Theme) -> Vec<AnyElement> {
-    let colors = &theme.colors;
-    let mut blocks = Vec::new();
-    // With an id, each block is its own selectable text, keyed by its place in the message.
-    let mut count = 0;
-    let mut text_block = |text: String, mono: bool| -> AnyElement {
-        count += 1;
-        match id {
-            Some(id) => {
-                let id = ElementId::NamedChild(
-                    std::sync::Arc::new(id.clone()),
-                    format!("block-{count}").into(),
-                );
-                SelectableText::new(id, text)
-                    .when(mono, |text| text.mono().size(TextSize::Small))
-                    .into_any_element()
-            }
-            None => text.into_any_element(),
-        }
-    };
-    let mut lines = text.lines().peekable();
-    let mut paragraph = String::new();
-    let flush = |paragraph: &mut String,
-                 blocks: &mut Vec<AnyElement>,
-                 text_block: &mut dyn FnMut(String, bool) -> AnyElement| {
-        if !paragraph.is_empty() {
-            blocks.push(
-                div()
-                    .child(text_block(std::mem::take(paragraph), false))
-                    .into_any_element(),
-            );
-        }
-    };
-    while let Some(line) = lines.next() {
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") {
-            flush(&mut paragraph, &mut blocks, &mut text_block);
-            let mut code = Vec::new();
-            for line in lines.by_ref() {
-                if line.trim_start().starts_with("```") {
-                    break;
-                }
-                code.push(line);
-            }
-            blocks.push(
-                div()
-                    .px(theme.spacing.md)
-                    .py(theme.spacing.sm)
-                    .rounded(theme.shape.radius_md)
-                    .bg(colors.sunken)
-                    .border_1()
-                    .border_color(colors.border)
-                    .font(theme.typography.mono.clone())
-                    .text_size(theme.typography.size_sm)
-                    .child(text_block(code.join("\n"), true))
-                    .into_any_element(),
-            );
-        } else if let Some(item) = trimmed.strip_prefix("- ") {
-            flush(&mut paragraph, &mut blocks, &mut text_block);
-            blocks.push(
-                div()
-                    .flex()
-                    .gap(theme.spacing.sm)
-                    .child(div().text_color(colors.text_faint).child("•"))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(text_block(item.to_owned(), false)),
-                    )
-                    .into_any_element(),
-            );
-        } else if let Some(heading) = trimmed.strip_prefix("# ") {
-            flush(&mut paragraph, &mut blocks, &mut text_block);
-            blocks.push(
-                Label::new(heading.to_owned())
-                    .heading_weight()
-                    .into_any_element(),
-            );
-        } else if trimmed.is_empty() {
-            flush(&mut paragraph, &mut blocks, &mut text_block);
-        } else {
-            if !paragraph.is_empty() {
-                paragraph.push(' ');
-            }
-            paragraph.push_str(trimmed);
-        }
-    }
-    flush(&mut paragraph, &mut blocks, &mut text_block);
-    blocks
-}
-
 impl RenderOnce for AssistantMessage {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let colors = &theme.colors;
         let body = match self.body {
             Some(body) => vec![body],
-            None => prose(&self.text, self.id.as_ref(), theme),
+            None => vec![match &self.id {
+                Some(id) => Markdown::new(id.clone(), self.text.clone()).into_any_element(),
+                None => Markdown::new("assistant-message", self.text.clone())
+                    .plain()
+                    .into_any_element(),
+            }],
         };
         let caret = self.streaming.then(|| {
             looping(
@@ -488,7 +405,7 @@ impl RenderOnce for ReasoningBlock {
             window,
             cx,
         );
-        let reveal_id = (self.id.clone(), "text");
+        let reveal_id: ElementId = (self.id.clone(), "text").into();
         let theme = cx.theme();
         let colors = &theme.colors;
         let hover = colors.hover;
@@ -527,9 +444,11 @@ impl RenderOnce for ReasoningBlock {
                         .pl(theme.spacing.md)
                         .border_l_1()
                         .border_color(colors.border_strong)
-                        .text_size(theme.typography.size_sm)
-                        .text_color(colors.text_muted)
-                        .child(self.text),
+                        .child(
+                            SelectableText::new(reveal_id.clone(), self.text)
+                                .size(TextSize::Small)
+                                .color(TextColor::Muted),
+                        ),
                     reveal_id,
                     cx,
                 ))
@@ -676,7 +595,7 @@ impl RenderOnce for ToolCall {
             cx,
             |mark, delta| mark.opacity(delta),
         ));
-        let reveal_id = (id, "detail");
+        let reveal_id: ElementId = (id, "detail").into();
         if let Some(handler) = self.on_toggle {
             row = row.on_click(handler);
         }
@@ -691,10 +610,12 @@ impl RenderOnce for ToolCall {
                         .py(theme.spacing.sm)
                         .rounded(theme.shape.radius_sm)
                         .bg(colors.sunken)
-                        .font(theme.typography.mono.clone())
-                        .text_size(theme.typography.size_xs)
-                        .text_color(colors.text_muted)
-                        .child(detail),
+                        .child(
+                            SelectableText::new(reveal_id.clone(), detail)
+                                .mono()
+                                .size(TextSize::XSmall)
+                                .color(TextColor::Muted),
+                        ),
                     reveal_id,
                     cx,
                 ))
@@ -704,10 +625,17 @@ impl RenderOnce for ToolCall {
 }
 
 /// Consecutive tool calls, framed as one unit so a long turn reads as its answer.
+///
+/// With [`ToolGroup::toggle`] the title becomes a disclosure and the group can be closed to its
+/// title: a long turn then reads as its answer and one line about the work behind it. A call
+/// added with [`ToolGroup::live_call`] stays in sight while closed, for a call still running or
+/// waiting for the person, so the work in hand is never hidden.
 #[derive(IntoElement)]
 pub struct ToolGroup {
     title: SharedString,
-    calls: Vec<AnyElement>,
+    calls: Vec<(AnyElement, bool)>,
+    toggle: Option<(ElementId, bool)>,
+    on_toggle: Option<ClickHandler>,
 }
 
 impl ToolGroup {
@@ -716,20 +644,89 @@ impl ToolGroup {
         Self {
             title: title.into(),
             calls: Vec::new(),
+            toggle: None,
+            on_toggle: None,
         }
     }
 
-    /// Add a [`ToolCall`].
+    /// Add a [`ToolCall`], hidden while the group is closed.
     pub fn call(mut self, call: impl IntoElement) -> Self {
-        self.calls.push(call.into_any_element());
+        self.calls.push((call.into_any_element(), false));
+        self
+    }
+
+    /// Add a [`ToolCall`] that stays in sight while the group is closed: one still running, or
+    /// waiting for the person's approval.
+    pub fn live_call(mut self, call: impl IntoElement) -> Self {
+        self.calls.push((call.into_any_element(), true));
+        self
+    }
+
+    /// Make the title a disclosure that opens and closes the group; `open` is whether it is
+    /// open now. Without it the group is always open.
+    pub fn toggle(mut self, id: impl Into<ElementId>, open: bool) -> Self {
+        self.toggle = Some((id.into(), open));
+        self
+    }
+
+    /// Called on a click, Enter or Space on the title; flip `open` there.
+    pub fn on_toggle(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_toggle = Some(Box::new(handler));
         self
     }
 }
 
 impl RenderOnce for ToolGroup {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = cx.theme();
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
         let inset = theme.spacing.xs;
+        let open = self.toggle.as_ref().is_none_or(|(_, open)| *open);
+        let label = Label::new(self.title)
+            .size(TextSize::XSmall)
+            .color(TextColor::Faint);
+        let title = match self.toggle {
+            None => div()
+                .px(theme.spacing.sm)
+                .pt(theme.spacing.xxs)
+                .pb(theme.spacing.xs)
+                .child(label)
+                .into_any_element(),
+            Some((id, open)) => {
+                let hover = theme.colors.hover;
+                let mut row = focusable(
+                    div().id(id.clone()),
+                    &id,
+                    false,
+                    theme.shape.radius_sm,
+                    window,
+                    cx,
+                )
+                .flex()
+                .items_center()
+                .gap(theme.spacing.xs)
+                .h(theme.density.control_sm)
+                .px(theme.spacing.sm)
+                .rounded(theme.shape.radius_sm)
+                .hover(move |style| style.bg(hover))
+                .child(div().flex_1().min_w_0().truncate().child(label))
+                // Under the calls' state marks, so the column reads straight down.
+                .child(div().flex().w(px(14.)).justify_center().child(chevron(
+                    (id, "chevron"),
+                    open,
+                    px(12.),
+                    theme.colors.text_faint,
+                    window,
+                    cx,
+                )));
+                if let Some(handler) = self.on_toggle {
+                    row = row.on_click(handler);
+                }
+                row.into_any_element()
+            }
+        };
         div()
             .flex()
             .flex_col()
@@ -737,18 +734,13 @@ impl RenderOnce for ToolGroup {
             .rounded(theme.shape.radius_md)
             .border_1()
             .border_color(theme.colors.border)
-            .child(
-                div()
-                    .px(theme.spacing.sm)
-                    .pt(theme.spacing.xxs)
-                    .pb(theme.spacing.xs)
-                    .child(
-                        Label::new(self.title)
-                            .size(TextSize::XSmall)
-                            .color(TextColor::Faint),
-                    ),
+            .child(title)
+            .children(
+                self.calls
+                    .into_iter()
+                    .filter(|(_, live)| open || *live)
+                    .map(|(call, _)| call),
             )
-            .children(self.calls)
     }
 }
 
@@ -882,10 +874,16 @@ impl RenderOnce for ApprovalCard {
                             .size(px(15.))
                             .color(colors.warning),
                     )
-                    .child(Label::new(self.title).weight(theme.typography.label_weight)),
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .font_weight(theme.typography.label_weight)
+                            .child(SelectableText::new((self.id.clone(), "title"), self.title)),
+                    ),
             )
             .children(self.body.map(|body| {
-                Label::new(body)
+                SelectableText::new((self.id.clone(), "body"), body)
                     .size(TextSize::Small)
                     .color(TextColor::Muted)
             }))
@@ -915,6 +913,7 @@ pub enum NoticeKind {
 /// A centred line from the runtime, not from either speaker.
 #[derive(IntoElement)]
 pub struct ChatNotice {
+    id: Option<ElementId>,
     text: SharedString,
     kind: NoticeKind,
     action: Option<AnyElement>,
@@ -924,6 +923,7 @@ impl ChatNotice {
     /// A status line.
     pub fn status(text: impl Into<SharedString>) -> Self {
         Self {
+            id: None,
             text: text.into(),
             kind: NoticeKind::Status,
             action: None,
@@ -933,10 +933,18 @@ impl ChatNotice {
     /// An error line. Say what happened and how to recover.
     pub fn error(text: impl Into<SharedString>) -> Self {
         Self {
+            id: None,
             text: text.into(),
             kind: NoticeKind::Error,
             action: None,
         }
+    }
+
+    /// A stable id. With one, its text can be selected and copied, so an error message can be
+    /// pasted into a report.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = Some(id.into());
+        self
     }
 
     /// A recovery action, for example Retry.
@@ -950,17 +958,27 @@ impl RenderOnce for ChatNotice {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let colors = &theme.colors;
+        let (size, color) = match self.kind {
+            NoticeKind::Status => (TextSize::XSmall, TextColor::Faint),
+            NoticeKind::Error => (TextSize::Small, TextColor::Default),
+        };
+        let text = match self.id {
+            Some(id) => SelectableText::new(id, self.text)
+                .size(size)
+                .color(color)
+                .into_any_element(),
+            None => Label::new(self.text)
+                .size(size)
+                .color(color)
+                .into_any_element(),
+        };
         match self.kind {
             NoticeKind::Status => div()
                 .flex()
                 .items_center()
                 .gap(theme.spacing.sm)
                 .child(div().flex_1().h(px(1.)).bg(colors.separator))
-                .child(
-                    Label::new(self.text)
-                        .size(TextSize::XSmall)
-                        .color(TextColor::Faint),
-                )
+                .child(div().flex_none().max_w(gpui::relative(0.8)).child(text))
                 .child(div().flex_1().h(px(1.)).bg(colors.separator)),
             NoticeKind::Error => div()
                 .flex()
@@ -975,14 +993,7 @@ impl RenderOnce for ChatNotice {
                         .size(px(14.))
                         .color(colors.danger),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(theme.typography.size_sm)
-                        .text_color(colors.text)
-                        .child(self.text),
-                )
+                .child(div().flex_1().min_w_0().child(text))
                 .children(self.action.map(|action| div().flex_none().child(action))),
         }
     }

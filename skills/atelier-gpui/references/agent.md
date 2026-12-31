@@ -29,6 +29,161 @@ them. They know nothing about providers or transport.
   or undone there.
 - **Status by shape and colour**: `AgentStatus` has `label()`, `mark()` and `color(theme)`.
 
+## The conversation view
+
+`ChatView` is the conversation as one view you hold: the entries, which rows are open, and
+where the person is reading. Use it rather than pushing rows into `AgentPanel::entry` each frame
+once the conversation streams or grows.
+
+```rust
+let chat = cx.new(|_| ChatView::new("chat"));             // side panel
+let chat = cx.new(|_| ChatView::new("chat").reading_width(px(780.)).open_attachments());
+cx.subscribe(&chat, |app, _, event: &ChatEvent, cx| match event {
+    ChatEvent::Decided { entry, decision } => app.agent.answer(*entry, *decision),
+    ChatEvent::Chose { entry, picked } => app.agent.answer_choices(*entry, picked),
+    ChatEvent::OpenAttachment { attachment, .. } => app.open(&attachment.label, cx),
+}).detach();
+
+chat.update(cx, |chat, cx| {
+    chat.push(ChatEntry::user(text).attachment("song.toml")
+        .attachment(ChatAttachment::new("Piano · bars 17–24").icon(IconName::Music)), cx);
+    chat.set_thinking(Some("Reading the score".into()), cx);   // before the first token
+    let call = chat.push(ChatEntry::tool("read_notes", "Read 96 notes", ToolState::Running).icon(IconName::Eye), cx);
+    chat.append(call, &json, cx);                              // the call's detail
+    chat.set_tool_state(call, ToolState::Succeeded, cx);
+    chat.set_thinking(None, cx);
+    let answer = chat.push(ChatEntry::streaming().meta("Claude Opus 5.5"), cx);
+    chat.append(answer, delta, cx);                            // as tokens arrive
+    chat.finish(answer, cx);
+    chat.push(ChatEntry::approval("Create “Pad swell” on Strings?").body("Adds one clip.").allow_label("Create").offer_always(), cx);
+    chat.push(ChatEntry::custom(|_, _| DiffBlock::new("song.toml").into_any_element()), cx);
+});
+AgentPanel::new("agent", title).status(status).chat(chat.clone()).composer(composer)
+```
+
+- **An empty conversation centres the composer**: `.centred(conversation_is_empty)` stands it in
+  the middle of the panel, under `.heading("Arrange this song")` and `.hint(..)` if given, with
+  the empty state (suggestions, a loading or error notice) below it. Pass `false` from the first
+  message on and it moves to the foot. The heading says what the conversation is for, never a
+  greeting. Web: `.at-agent-start` with `.at-agent-start__heading` and `__below`.
+- It **follows the end while the person is there** and stays put once they scroll up; what
+  arrives meanwhile is counted on a "jump to latest" button (`Strings::new_messages`). Call
+  `jump_to_latest` when the person sends, so they see the answer.
+- **Consecutive tool calls fold into one `ToolGroup`** titled with `Strings::used_tools`; a call
+  with a `.detail(..)` opens on click. Reasoning opens on click too. `set_open` opens one from
+  code.
+- **An approval answered folds into one line** ("Allowed: Run the tests?") and emits
+  `ChatEvent::Decided`; `answer(id, decision)` records one the runtime decided by rule;
+  `awaiting_approval()` says whether one waits.
+- **Attachments** are chips above the person's bubble: a label is a file, a `ChatAttachment`
+  names another kind with its icon. With `open_attachments()` a chip is a tab stop that emits
+  `ChatEvent::OpenAttachment { entry, index, attachment }` on a click, Enter or Space; open the
+  file or a preview there. Don't rebuild `UserMessage` with chips of your own for this.
+- Messages carry a hover copy button (`without_copy_buttons()` to leave them out); answers take
+  the provider's mark from `set_logo`; `anonymous()` drops the identity line.
+- `replace(entries)` opens another conversation at its end; `capacity(n)` keeps the last n;
+  `transcript_text()` gives the whole conversation as text; `entries()`/`entry(id)` read it
+  back; `update_entry(id, |entry| ..)` changes anything else.
+- **A question with fixed answers** is `ChatEntry::choices(question, [Choice::new("Fix both")
+  .detail("One change, two files"), ..])`, or `.multiple()` for checkboxes and Send. Picking
+  emits `ChatEvent::Chose` and the card shows the pick; a message the person sends after it
+  closes it too (`choices_open(id)`); `choose(id, picked)` records an answer from elsewhere.
+- Answers are drawn as `Markdown` (below).
+- Rows it has no kind for (diffs, plans) go in as `ChatEntry::custom(..)`.
+
+On the web, `chat(element, { panel, logo, strings })` from `atelier.js` is the same view; see
+`web/README.md`.
+
+## Questions, the queue and the conversation list
+
+- `ChoiceCard::new(id, question).options([..]).on_choose(|picked, ..|)` is the card on its own,
+  for a transcript you draw yourself: one answer answers on a press (`ListItem`s); `.multiple(true)`
+  ticks `Checkbox`es (held by the card unless you pass `.picked(..)` and `.on_toggle(..)`) and
+  sends with Send. `.answered(picked)` shows the pick and takes no more input. Options are
+  `{id}-option-{i}`, Send `{id}-send`.
+- `MessageQueue::new(id).messages(queued).paused(paused).editable(draft_is_empty)` sits between
+  the transcript and the composer while messages wait for the turn to end (`Composer::queue`
+  sends them there). It counts them (`Strings::queued`), pauses and resumes, and per message
+  offers "Send now" (stop the reply, send this next), "Edit" (back into the composer) and remove:
+  `.on_send_now`, `.on_edit`, `.on_remove`, `.on_pause`. The application keeps the queue and
+  sends the first when a turn ends. It hides itself while empty.
+- `ConversationList::new(id).conversations([Conversation::new(title).preview(..).when("2 min")
+  .status(AgentStatus::Running)])` is the history page or sidebar: "New conversation"
+  (`.on_new`), your search field and its text (`.search(query, field)`, every word must match the
+  title or preview), Recent and Archived (`.archived(bool, ..)`), and a `ConversationRow` per
+  conversation with a "More actions" button (`.on_more(|index, click, ..|)`, open your menu at
+  the click). Untitled ones read `Strings::untitled`; nothing found shows an `EmptyState`.
+  `ConversationRow::preview(..)` and `::on_more(..)` give a row of your own the same two lines.
+
+## Markdown
+
+`Markdown::new(id, source)` draws what an agent writes: paragraphs, headings, bullet, numbered
+and task lists (nested), quotes, fenced code with its language and a copy button, GitHub tables,
+rules, bold, italic, struck text, inline code and links. Every block is a `SelectableText`
+(`{id}-block-N` in reading order), all in one `SelectionScope` so a drag runs across blocks,
+and a click on a link opens it, or goes to `.on_link(|url, ..|)`
+for links into the project. Raw HTML is shown as text. `.plain()` drops selection and links for
+text without a stable id. `AssistantMessage` and `ChatView` answers use it already; use it as
+well for plans, release notes and tool results that are Markdown. `SelectableText::styles(..)`
+and `::link(..)` are the pieces it is built from, for rich text of your own.
+
+## Approvals and permission modes
+
+Ask in the transcript (`ChatEntry::approval`) when the person is reading the conversation. Ask
+in a modal when the request must stop everything: the conversation is hidden, or the action
+leaves the machine (a push, a payment, an e-mail).
+
+```rust
+ApprovalDialog::new("push", "Push claude/fix-playback to origin?")
+    .body("Publishes 2 commits. Pushing can be undone only by a force-push.")
+    .command("git push origin claude/fix-playback")   // the exact command, as a terminal line
+    .allow_label("Push")                                // the verb, never "OK"
+    .offer_always()
+    .reviewing(auto_review_running)                     // only Deny pressable meanwhile
+    .on_decide(cx.listener(|this, decision: &Decision, window, cx| { .. }))
+```
+
+Draw it while the request waits; it lays itself over the window. Deny takes focus, Escape and a
+press outside deny. Put focus back where the person was when you stop drawing it. Any other
+modal question is a `Dialog` (`.icon(IconName::Trash, Tone::Danger)`, `.body(..)`,
+`.action(Button)` safe choice first, `.on_dismiss(..)`).
+
+The permission mode sits in the composer row:
+`.control(PermissionPicker::new("permission", mode).modes([Plan, Ask, AcceptEdits, Bypass]).on_select(..))`.
+Offer only the modes your runtime enforces. `Bypass` stays red while chosen; do not add a
+second warning for it. Show the mode in the status bar too (`mode.label(cx)`).
+
+## What the agent is doing, its plan, its changes
+
+While a turn runs, put one `AgentActivity` line above the composer (or in the status bar) and
+remove it when the turn ends; `AgentStatusLabel` says how it ended.
+
+```rust
+AgentActivity::new("activity", AgentPhase::Tool)
+    .detail("cargo test --workspace")      // what the phase is working on
+    .elapsed(turn_started.elapsed())
+    .rate(tokens_per_second)               // while Writing
+    .context(used / window)                // ring: warns past 80 %, alarms past 95 %
+```
+
+Pass only the figures your backend reports. `AgentPhase::Approval` is the one phase drawn in the
+warning colour; use it while a `ChatEntry::approval` or `ApprovalDialog` waits.
+
+The plan and the files changed go in the side pane, plan first:
+
+```rust
+PlanView::new("plan")                      // folds to the step in progress when its header is pressed
+    .step("Find the cause", StepState::Done)
+    .step_with_detail("Run the tests", "cargo test --workspace", StepState::Running)
+ChangedFiles::new("changed")
+    .file(FileChange::new("engine/src/transport.rs", 9, 1))
+    .file(FileChange::new("engine/src/error.rs", 3, 0).kind(ChangeKind::Added))
+    .action(Button::new("keep", "Keep all").size(ControlSize::Small).ghost())
+    .on_open(cx.listener(|this, index: &usize, window, cx| this.open_diff(*index, window, cx)))
+```
+
+Rebuild both from the agent's latest plan and diff each frame; neither keeps a copy.
+
 ## The panel
 
 ```rust
@@ -63,8 +218,8 @@ pinned. Use `ThinkingIndicator::new("Reading the score")` before the first token
 caret). Errors: `ChatNotice::error("Couldn't reach the model. Check your connection and try
 again.").action(Button::new("retry", "Retry"))`.
 
-`AssistantMessage` renders paragraphs, `- ` bullets, `# ` headings and fenced code. Pass a real
-Markdown view with `.body(element)` when you have one (Auris uses gpui-component's).
+`AssistantMessage` renders its text as `Markdown`. Pass a view of your own with
+`.body(element)` only for something Markdown cannot say.
 
 The composer's text area is a slot: pass your editable input entity with `.input(...)` and say
 whether it holds text with `.empty(bool)` — the composer then shows the placeholder under your
@@ -142,8 +297,13 @@ pass; the picker keeps the full one.
 ## Message actions
 
 A message's own text is the first way to copy it: give `UserMessage` and `AssistantMessage` an
-id and their text is selectable (`SelectableText`; the assistant's built-in Markdown block by
-block). With your own Markdown view in `AssistantMessage::body`, make it selectable there.
+id and their text is selectable (`SelectableText`; the assistant's built-in Markdown as one
+selection across its blocks). `ChatView` makes its whole transcript one `SelectionScope`, so a
+drag runs from a question through the answer, its code, reasoning, tool output and errors into
+the next message; a transcript of your own gets the same by wrapping its column in
+`SelectionScope::new(id).scroll(&handle)`. Reasoning, tool details, `CodeBlock`, `DiffBlock`,
+an `ApprovalCard`'s words and a `ChatNotice` with an `.id(..)` are selectable too. With your
+own Markdown view in `AssistantMessage::body`, make it selectable there.
 
 Put a message's actions — Copy, Retry, Edit — in its footer with `.action(..)`, on
 `AssistantMessage` and `UserMessage` alike: small ghost **icon-only** buttons, Copy first
@@ -178,6 +338,11 @@ every limit with its share used and reset time. It stays faint while there is ro
 warning under 20 % left and danger under 5 % (`.warn_below`, `.danger_below`); a spent limit
 says when it resets instead of a percentage. `.on_click` opens the plan's usage page. Do not
 put usage in the status bar or the panel header as well: one place, where the person sends.
+
+What one run cost goes on the card of what it made (a take, a draft, a generated file), not in
+the composer: `RunCost::new(id, elapsed).tokens(input, output)` is a faint mono "1:24 · 14k
+tok" whose tooltip splits the tokens (`Strings::tokens_in_out`). While the run goes on, pass the
+time so far each frame with `.running(true)`, which lifts it to the muted colour.
 
 ## Words
 
@@ -269,3 +434,26 @@ own")`. The mark lasts until the person edits the text; then it is theirs and dr
 itself or wash its row in `agent_wash`: in a list, only the mark differs. A `ListItem` whose
 description the agent wrote takes `.description_agent(true)`, which ends the description in the
 same mark.
+
+## Embedded CLI terminals and external agent handoff
+
+A creator tool may embed an interactive coding-agent CLI directly in its side panel (running a
+PTY emulator such as `alacritty_terminal` + `portable-pty`) or hand the live project off to an
+external desktop/CLI agent bridged over MCP:
+
+- Wrap the embedded viewport in `atelier::terminal::TerminalFrame` with a single compact
+  toolbar row (CLI picker, effort picker, new session, pop-out using `IconName::ExternalLink`)
+  that stays within a narrow panel width without wrapping controls off-screen. With the
+  `terminal` feature enabled, pass `atelier::terminal::TerminalView` backed by `PtySession`
+  directly as the frame's child — it syncs `theme.colors.terminal` and `theme.typography.mono`
+  live, handles Japanese/CJK IME, paints Unicode Block Elements geometrically, and pastes
+  dropped desktop file paths.
+- Read `theme.colors.terminal` (`TerminalColors`) for viewport background, foreground, cursor,
+  selection and the 16 ANSI palette slots — never hard-code terminal RGB values. Paint Unicode
+  Block Elements (`U+2580..=U+259F`) geometrically with `atelier::terminal::block_element_rects`
+  and `cell_edge` so TUI box borders and bars stay crisp.
+- While an external agent is connected over a live MCP bridge, show a `LiveIndicator` in the
+  `StatusBar` (idle `StatusDot` with client name/count; active `Spinner` while a tool runs;
+  hidden when disconnected).
+- Surface caveats on AI-generated candidate cards with `agent::RunReport` (substitutions, unmet
+  requests, retried tool failures) and time/token breakdowns with `agent::RunCost::breakdown`.

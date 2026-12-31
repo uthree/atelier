@@ -48,14 +48,15 @@ Ask in this order:
 
 | Concept | Use | Not |
 | --- | --- | --- |
-| A continuous value with its label and readout on one line (volume, tempo, strength) | `Slider::new(v).label(..).readout(..)`; `.bipolar()` around a centre (pan) | a `Knob` in a roomy row |
+| A continuous value with its label and readout on one line (volume, tempo, strength) | `Slider::new(v).id(..).label(..).readout_with(..)`; `.bipolar()` around a centre (pan) | a `Knob` in a roomy row |
 | Many continuous parameters packed together (drive, tone, decay) | `Knob`, `.bipolar()` for ± values, the readout in `Label::mono` | a stack of sliders in an inspector strip |
 | An exact number the person types (BPM 128.00, a port) | `TextField` with the value in mono, the unit as `.trailing(..)` | a slider whose readout cannot be typed into |
 | Position in a piece of audio, and its volume | `AudioPlayer` with `.on_seek(..)` / `.on_volume(..)` | a `Slider` beside a play button |
 | How much effort the agent spends | `agent::EffortButton` / `EffortPicker` (see [agent.md](agent.md)) | a generic slider |
 
-The application owns dragging and keyboard stepping for `Slider` and `Knob` (it owns the value
-and its undo); wrap them in an element that handles the gesture.
+`Slider` and `Knob` drag, step with the arrow keys and reset on a double click by themselves once
+they have an `.id(..)`; the application keeps the value through `.on_change(..)`, or leaves it to
+the control in a mock-up.
 
 ## Reporting an amount (read-only)
 
@@ -64,6 +65,7 @@ and its undo); wrap them in an element that handles the gesture.
 | Work done of a known total | `ProgressBar` / `ProgressRing::show_value()`; a named long task `TaskProgress` | a `Slider` (it invites dragging) |
 | Waiting of unknown length | `ProgressBar::indeterminate`, `Spinner`; content that will arrive `Skeleton` | a bar that jumps to 90 % and stops |
 | A live signal level | `LevelMeter` | a `ProgressBar` |
+| A measured figure read at a glance (loudness, peak, a count, a time) | `Stat` with its unit; `Stat::empty` before it is measured | a bold label with the unit glued on; a 0 that was never measured |
 | A quota or budget (tokens, minutes) | `agent::UsageMeter` | a bare percentage label |
 | Steps of a plan | `StepList` | a numbered list of labels |
 
@@ -71,11 +73,14 @@ and its undo); wrap them in an element that handles the gesture.
 
 | Concept | Use | Not |
 | --- | --- | --- |
-| A short single line (a name, an address) | `TextField` (the frame; the application owns the editing) under a `FormField` label | a placeholder used as the label |
+| A short single line (a name, an address) | `TextInput` in a `TextField` under a `FormField` label | a placeholder used as the label |
+| A few lines (a comment, session notes) | `TextInput::multiline()` in `TextField::area()`; Shift-Return breaks the line | a single-line field that swallows line breaks |
+| Many records with the same few fields, read and edited as text (MIDI events, markers) | `Table`, cells edited with `InlineEdit` | a column of `ListItem`s with values glued into the label |
+| Renaming something whose name is on screen (a track, a clip, a lyric, a chord) | `InlineEdit` over the label, `SpotBook` to find it; the sheet only when the label is off screen | a dialog that dims the window to ask for the name again |
 | Searching or filtering | `TextField::icon(IconName::Search)`, at the top of the list it filters | a "Search" button |
 | A file or folder | `TextField` showing the path + `.trailing(Button::new(.., "Choose…"))` | a bare button that hides the current path |
 | A message or prompt to the agent | `agent::Composer` | a `TextField` with a Send button beside it |
-| Text to read and copy (a message, a log, an error) | `SelectableText` + `CopyButton` | a `TextField` made read-only |
+| Text to read and copy (a message, a log, an error) | `SelectableText` + `CopyButton`; `SelectionScope` around text that belongs together; `LogView` for a log | a `TextField` made read-only |
 
 ## Doing something
 
@@ -87,7 +92,7 @@ and its undo); wrap them in an element that handles the gesture.
 | A command that needs more input first | label ends in `…` ("Export…", "Choose…") | `…` on an immediate command |
 | A command that destroys or discards | `ButtonVariant::Danger` / `MenuItem::danger()`, named with verb and object ("Delete track") | "OK" under "Are you sure?" |
 | Handing work to the agent | `ButtonVariant::Agent` with `IconName::Sparkles` | agent colour on anything else |
-| Secondary commands on an object | a visible menu button or a context menu: `Popover` of `MenuItem` | hover-only icon strips (the transcript's message actions are the one exception) |
+| Secondary commands on an object | a visible menu button (`Popover` of `MenuItem`) or a `ContextMenu` at the pointer | hover-only icon strips (the transcript's message actions are the one exception) |
 | Copying something | `CopyButton` | a `Button` that copies silently |
 | An agent's proposed change | `agent::ApprovalCard`, and Keep / Undo on the changed thing itself | a toast with "Undo" only |
 
@@ -101,6 +106,7 @@ and its undo); wrap them in an element that handles the gesture.
 | A category shared across views (cluster, tag) | `theme.categorical(index)`, one index per thing for good, plus a label | a fresh hue per view |
 | Nothing here yet | `EmptyState` with one action | an empty panel |
 | A key that does it | `Kbd` | a shortcut written in plain text |
+| Where playback is, in a view that scrolls (timeline, piano roll, event list) | `Follow` pages along; `BackToPlayhead` once the person scrolls away | a view that snaps back on every page turn, or never follows |
 
 ## Not in Atelier yet
 
@@ -112,7 +118,6 @@ and colours; when the stand-in is not enough, add the component to Atelier.
 | A confirmation dialog | an `ApprovalCard` in place (verb + object, `.destructive()` when it deletes); a destructive command in a menu with a clear name |
 | A drop-down select | the menu button above (`Button` + `ChevronDown` + `Popover` of `MenuItem::checked`) |
 | A radio group | a `SegmentedControl` (few options) or `OptionCard`s (options that need words) |
-| A multi-line text area | the application's own editor inside a `TextField` frame |
 | A number field with steppers | a `TextField` holding the number, the unit trailing |
-| Reordering a list by dragging | `ListItem`s with the application's own drag handling and a menu with "Move up / Move down" |
-| A colour picker, a date or time picker | the application's own, using tokens; ask for it to be added |
+| A colour picker | `ColorSwatch` that opens a `ColorPicker` under it (or in a `Popover`), with the application's presets |
+| A date or time picker | the application's own, using tokens; ask for it to be added |

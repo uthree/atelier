@@ -12,7 +12,6 @@ use gpui::{
     prelude::FluentBuilder, px,
 };
 
-use crate::focus::focusable;
 use crate::icon::{Icon, IconName, IconSource};
 use crate::text::{Label, TextColor, TextSize};
 use crate::theme::{ActiveTheme, Theme};
@@ -32,9 +31,10 @@ impl Tooltip {
         }
     }
 
-    /// A keyboard shortcut shown after the text, already formatted for the platform.
+    /// A keyboard shortcut shown after the text, already formatted for the platform. Empty
+    /// shows none.
     pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
-        self.shortcut = Some(shortcut.into());
+        self.shortcut = Some(shortcut.into()).filter(|shortcut| !shortcut.is_empty());
         self
     }
 
@@ -135,19 +135,21 @@ impl RenderOnce for Popover {
     }
 }
 
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+pub(crate) type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// One row of a menu. A row with [`MenuItem::on_click`] is a tab stop.
 #[derive(IntoElement)]
 pub struct MenuItem {
     id: ElementId,
     label: SharedString,
+    description: Option<SharedString>,
     icon: Option<IconSource>,
     shortcut: Option<SharedString>,
     checked: bool,
     danger: bool,
     disabled: bool,
     on_click: Option<ClickHandler>,
+    focus: Option<gpui::FocusHandle>,
 }
 
 impl MenuItem {
@@ -156,18 +158,27 @@ impl MenuItem {
         Self {
             id: id.into(),
             label: label.into(),
+            description: None,
             icon: None,
             shortcut: None,
             checked: false,
             danger: false,
             disabled: false,
             on_click: None,
+            focus: None,
         }
     }
 
     /// Leading icon.
     pub fn icon(mut self, icon: impl Into<IconSource>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    /// A line under the label saying what the choice does, for menus of modes or options
+    /// whose names alone are not enough.
+    pub fn description(mut self, description: impl Into<SharedString>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
@@ -195,6 +206,23 @@ impl MenuItem {
         self
     }
 
+    /// Track `handle` as the row's focus, so the menu that holds the row can move focus to it.
+    /// [`crate::ContextMenu`] does this for its rows.
+    pub fn track_focus(mut self, handle: &gpui::FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
+    }
+
+    /// Whether the row can be pressed.
+    pub(crate) fn enabled(&self) -> bool {
+        !self.disabled && self.on_click.is_some()
+    }
+
+    /// Take the row's handler, to wrap it.
+    pub(crate) fn take_click(&mut self) -> Option<ClickHandler> {
+        self.on_click.take()
+    }
+
     /// Called on click, Enter or Space. Close the menu there.
     pub fn on_click(
         mut self,
@@ -216,19 +244,23 @@ impl RenderOnce for MenuItem {
         } else {
             colors.text
         };
-        let row = focusable(
+        let row = crate::focus::focusable_with(
             div().id(self.id.clone()),
             &self.id,
             self.disabled || self.on_click.is_none(),
             theme.shape.radius_sm,
+            self.focus.as_ref(),
             window,
             cx,
         )
         .flex()
-        .items_center()
         .gap(px(8.))
-        .h(theme.density.row - px(2.))
         .px(px(8.))
+        .map(|row| match self.description {
+            // A described row grows to its two lines and keeps its marks on the first.
+            Some(_) => row.items_start().py(px(6.)),
+            None => row.items_center().h(theme.density.row - px(2.)),
+        })
         .rounded(theme.shape.radius_sm)
         .text_size(theme.typography.size_md)
         .text_color(text)
@@ -241,7 +273,25 @@ impl RenderOnce for MenuItem {
             self.icon
                 .map(|icon| Icon::new(icon).size(px(15.)).color(text.opacity(0.8))),
         )
-        .child(div().flex_1().min_w_0().truncate().child(self.label))
+        .child(match self.description {
+            Some(description) => div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(div().truncate().child(self.label))
+                .child(
+                    Label::new(description)
+                        .size(TextSize::Small)
+                        .color(if self.disabled {
+                            TextColor::Disabled
+                        } else {
+                            TextColor::Muted
+                        }),
+                ),
+            None => div().flex_1().min_w_0().truncate().child(self.label),
+        })
         .children(self.shortcut.map(|shortcut| {
             Label::new(shortcut)
                 .size(TextSize::Small)
@@ -531,5 +581,22 @@ impl RenderOnce for Completions {
                         }))
                     }),
             )
+    }
+}
+
+#[cfg(test)]
+mod tooltip_tests {
+    use super::Tooltip;
+
+    #[test]
+    fn an_empty_shortcut_draws_no_chip() {
+        assert!(Tooltip::new("Stop").shortcut("").shortcut.is_none());
+        assert_eq!(
+            Tooltip::new("Play")
+                .shortcut("Space")
+                .shortcut
+                .map(|keys| keys.to_string()),
+            Some("Space".to_string())
+        );
     }
 }

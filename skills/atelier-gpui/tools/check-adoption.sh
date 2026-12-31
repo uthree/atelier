@@ -53,6 +53,10 @@ check() {
     done <<<"$hits"
 }
 
+# The app's mark in the title bar.
+check warn 'Avatar::logo\(\s*IconSource::image' \
+    "if this is the app's own icon in the title bar, use TitleBar::app_icon(IconSource::image(..)) with its title-bar.png: it takes the top-left corner at the bar's icon size. Avatar::logo is for a provider's mark."
+
 # Wrapping and copying components.
 check warn '\.debug_selector\(' \
     "if this div wraps an Atelier component, give the component the id instead (Button::new(id, ..), ListItem::new(id, ..), Plot3d::id): it uses it as its test selector. A control of your own keeps its selector with // atelier: allow."
@@ -93,6 +97,44 @@ check error 'auris-(redo|bolt)\.svg' \
 # Agent surfaces.
 check error 'fn (user_message|assistant_message)\b' \
     "use UserMessage / AssistantMessage: .body(..) for your own Markdown view, .action(..) for Copy and Retry, AssistantMessage::anonymous() without the name line."
+check warn '\b(unread_entries|follow_tail|is_near_tail)\b' \
+    "a conversation that tracks its own tail and unread count: use atelier::agent::ChatView"
+check warn 'fn (mode_warns|[a-z_]*approval_view)\b' \
+    "a hand-built approval or permission mode menu: use atelier::agent::ApprovalDialog, ChatEntry::approval or PermissionPicker"
+check warn 'fn ([a-z_]*status_row|context_gauge|phase_label|changed_files_list)\b' \
+    "a hand-built activity line, plan or changed-files list: use atelier::agent::AgentActivity, PlanView or ChangedFiles"
+check warn 'fn (bezier|execution_order|undo_agent_node|input_mouse_down)\b' \
+    "a node graph copied from the node_editor example: use atelier::graph::NodeCanvas"
+check warn 'fn ([a-z_]*choice_card|[a-z_]*queue_view|render_conversation_browser)\b' \
+    "a hand-built choice card, message queue or conversation list: use atelier::agent::ChoiceCard, MessageQueue or ConversationList"
+check warn 'TextView::markdown|text::TextView' \
+    "Markdown in a transcript: use atelier::Markdown, which selects, copies and follows links"
+check warn 'fn (render_nav|render_key_row|found_commands|[a-z_]*matches_query)\b' \
+    "a hand-built preferences window or key list: use atelier::PreferencesWindow and KeybindingList"
+check warn 'impl[^\n]*EntityInputHandler for' \
+    "an editable text input of the application's own: use atelier::TextInput inside a TextField (caret, selection, IME, clipboard, undo; Space and Backspace never reach a shortcut while it is focused)."
+check warn 'fn (inline_bounds|[a-z_]*inline_prompt)\b|InlinePlace::' \
+    "a field opened over a label by hand: use atelier::InlineEdit, with SpotBook::spot on a label laid out by flex."
+check warn 'struct PlayheadFollow\b|fn [a-z_]*return_to_playhead\b' \
+    "a playhead follow of the application's own: use atelier::Follow (lets go on a scroll, not a zoom) and BackToPlayhead."
+check warn 'fn (labelled_figure|[a-z_]*_figure)\b' \
+    "a caption-number-unit figure drawn by hand: use atelier::Stat (Stat::empty for the dash before it is measured)."
+check warn 'fn (level_meter|db_to_meter_position|meter_level)\b' \
+    "a level meter or dB scale of the application's own: use atelier::LevelMeter::db(..).peak_db(..).clipped(..) and LevelMeter::position."
+check warn 'fn [a-z_]*plot_well\b|const GUTTER: \(f32, f32\)' \
+    "a plot made draggable by hand, guessing its data area: use atelier::plot::LinePlot::id(..).on_drag(..) (deltas in plot units), .on_reset, .on_wheel."
+check warn 'fn keyed_tip\b|fn [a-z_]*shortcut_tooltip\b' \
+    "a tooltip with keys built by hand: use Button::shortcut_for(&action) (read from the keymap) or Button::shortcut(..)."
+check warn 'colou?r swatch has no component|the picker is the application.s own|mod colou?r_picker\b' \
+    "a colour swatch or picker of the application's own: use atelier::ColorSwatch and ColorPicker (with presets), and atelier::{hex, parse_hex, Hsv}."
+check warn 'fn editable_scrolling_area\b|\bProseViewport\b' \
+    "a scrolling text area of the application's own: use TextInput::multiline().max_lines(n) in a TextField::area, which wraps, scrolls inside itself and follows the caret."
+check warn 'tab_stop\(true\)\)\.tab_index\(' \
+    "a TextInput's focus handle made a tab stop by hand: a TextInput is a tab stop already (TextInput::tab_index(..) places it)."
+check warn 'fn [a-z_]*comment_notes\b' \
+    "notes drawn onto graph nodes by hand: use GraphNode::comment(..), NodeCanvas::spots(..) and NodeCanvasEvent::CommentPressed, then an InlineEdit over NodeCanvas::comment_key."
+check warn 'fn user_message_with_attachments\b' \
+    "a person's message rebuilt to make its chips open: use ChatView::open_attachments() and ChatEvent::OpenAttachment."
 check error 'fn selectable_text\b' \
     "use SelectableText (drag, Shift-click, double- and triple-click, Cmd/Ctrl+C), or UserMessage with an id, which selects already."
 check error 'fn [a-z_]*copy_button\b' \
@@ -110,6 +152,20 @@ check error 'Claim[A-Za-z]*Activation' \
     "drop the claiming action and bind the shortcut with Some(\"!AtelierControl\"), which keeps it off focused Atelier controls."
 check error 'KeyBinding::new\("(space|enter)",[^)]*None\)' \
     "a global single-key shortcut takes the key from a focused Atelier control, which is then not pressed. Scope it with Some(\"!AtelierControl\")."
+
+# Menus, scrolling and other parts taken from Auris (December 2026).
+check warn 'struct ContextMenu\b' \
+    "a menu of your own that opens at a point: atelier::ContextMenu positions it inside the window, moves focus with the arrows and closes on Escape, a press outside or a chosen row."
+check warn 'fn scrollbar_(thumb|dragged|pressed)\b|SCROLLBAR_THICKNESS: *Pixels' \
+    "a scrollbar of your own: atelier::Scrollbar::vertical(id, &scroll_handle) draws it from the panel's ScrollHandle, with the same arithmetic exported as scrollbar_thumb / scrollbar_dragged / scrollbar_paged."
+check warn 'drag_over::<(gpui::)?ExternalPaths>' \
+    "a drop target of your own: atelier::DropZone lights only for files it reads (accepts), keeps its border so nothing moves, and hands on_drop the accepted and rejected paths."
+check warn 'fn [a-z_]*_(provider|engine|service|program)_(row|status)\b' \
+    "a row of your own for an outside program: atelier::ServiceRow lays out its name, state dot, version, actions and problems; PathField holds its executable path and UpdateNotice offers a newer version."
+check warn 'fn wheel_(action|zoom_factor)\b|const DRAG_THRESHOLD: *Pixels' \
+    "wheel and drag rules of your own: atelier::gestures has wheel_intent, zoom_factor (ignores stationary trackpad events), DRAG_THRESHOLD and past_drag_threshold."
+check warn 'fn (paint_chroma_wheel|chroma_cell|heat_image)\b' \
+    "a chromagram or spectrogram picture of your own: atelier::viz::ChromaWheel draws the face, and viz::Spectrogram with a SpectrogramHistory paints the scrolling picture as one image."
 
 # Theme.
 check error 'has_global::<atelier::Theme>' \

@@ -876,3 +876,358 @@ mod tests {
         assert_eq!(heat_color(&theme, 2.), theme.colors.heat[4], "clamped");
     }
 }
+
+/// The names of the twelve pitch classes, from C.
+pub const PITCH_CLASSES: [&str; 12] = [
+    "C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B",
+];
+
+/// Which of the twelve notes are sounding, octaves folded together, as a clock face: C at twelve
+/// o'clock and rising clockwise, with time running outwards in rings, the oldest at the hub and
+/// the newest on the rim. A chord is a shape on the face whatever its voicing, and a held one is
+/// a spoke.
+///
+/// ```ignore
+/// div().size(px(220.)).child(ChromaWheel::new(history.iter().copied()).loudest(Some(7)))
+/// ```
+///
+/// Each ring is twelve levels from 0 to 1 on the heat ramp, C first.
+#[derive(IntoElement)]
+pub struct ChromaWheel {
+    rings: Vec<[f32; 12]>,
+    loudest: Option<usize>,
+    fifths: bool,
+}
+
+impl ChromaWheel {
+    /// A wheel of `rings`, oldest first.
+    pub fn new(rings: impl IntoIterator<Item = [f32; 12]>) -> Self {
+        Self {
+            rings: rings.into_iter().collect(),
+            loudest: None,
+            fifths: false,
+        }
+    }
+
+    /// Pick out the name of this pitch class (0 = C), the one sounding loudest now.
+    pub fn loudest(mut self, class: Option<usize>) -> Self {
+        self.loudest = class.map(|class| class % 12);
+        self
+    }
+
+    /// Go round in fifths (C, G, D …) rather than semitones: a key is then half the face and a
+    /// chord's notes sit together.
+    pub fn fifths(mut self, fifths: bool) -> Self {
+        self.fifths = fifths;
+        self
+    }
+}
+
+/// Where on the face, counted clockwise from twelve o'clock, pitch class `class` (0 = C) sits.
+pub fn chroma_position(class: usize, fifths: bool) -> usize {
+    if fifths { class * 7 % 12 } else { class % 12 }
+}
+
+/// The angle of the spoke at clock position `position`, in radians clockwise from twelve o'clock
+/// with y pointing down.
+fn chroma_angle(position: f32) -> f32 {
+    position / 12. * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2
+}
+
+/// The outline of one cell: the twelfth at `position` between radii `inner` and `outer`, a
+/// little narrower than a twelfth so neighbouring classes stay apart.
+fn chroma_cell(
+    centre: Point<Pixels>,
+    inner: f32,
+    outer: f32,
+    position: usize,
+) -> Vec<Point<Pixels>> {
+    const STEPS: usize = 6;
+    let half = std::f32::consts::PI / 12. * 0.9;
+    let middle = chroma_angle(position as f32);
+    let at = move |radius: f32, angle: f32| {
+        point(
+            centre.x + px(radius * angle.cos()),
+            centre.y + px(radius * angle.sin()),
+        )
+    };
+    let arc = move |radius: f32| {
+        (0..=STEPS)
+            .map(move |step| middle - half + 2. * half * step as f32 / STEPS as f32)
+            .map(move |angle| at(radius, angle))
+    };
+    arc(outer)
+        .chain(arc(inner).collect::<Vec<_>>().into_iter().rev())
+        .collect()
+}
+
+fn fill_polygon(window: &mut Window, points: &[Point<Pixels>], color: Hsla) {
+    let Some((first, rest)) = points.split_first() else {
+        return;
+    };
+    let mut path = PathBuilder::fill();
+    path.move_to(*first);
+    for at in rest {
+        path.line_to(*at);
+    }
+    path.close();
+    if let Ok(built) = path.build() {
+        window.paint_path(built, color);
+    }
+}
+
+impl RenderOnce for ChromaWheel {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        const LABEL_MARGIN: f32 = 18.;
+        const HUB: f32 = 0.22;
+        let theme = cx.theme().clone();
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, cx| {
+                let centre = bounds.center();
+                let radius = (f32::from(bounds.size.width.min(bounds.size.height)) / 2.
+                    - LABEL_MARGIN)
+                    .max(8.);
+                let hub = radius * HUB;
+                // Faint spokes and rim, so an empty face still reads as a clock.
+                let rings = if self.rings.is_empty() {
+                    vec![[0.; 12]]
+                } else {
+                    self.rings
+                };
+                let step = (radius - hub) / rings.len() as f32;
+                for (ring, levels) in rings.iter().enumerate() {
+                    let inner = hub + step * ring as f32;
+                    // A hair of gap between rings, so the history reads as steps of time.
+                    let outer = inner + (step - 0.6).max(step * 0.5);
+                    for (class, &level) in levels.iter().enumerate() {
+                        fill_polygon(
+                            window,
+                            &chroma_cell(centre, inner, outer, chroma_position(class, self.fifths)),
+                            heat_color(&theme, level),
+                        );
+                    }
+                }
+                let size = theme.typography.size_xs;
+                for (class, name) in PITCH_CLASSES.iter().enumerate() {
+                    let angle = chroma_angle(chroma_position(class, self.fifths) as f32);
+                    let at = point(
+                        centre.x + px((radius + LABEL_MARGIN * 0.55) * angle.cos()),
+                        centre.y + px((radius + LABEL_MARGIN * 0.55) * angle.sin()),
+                    );
+                    let color = if self.loudest == Some(class) {
+                        theme.colors.text
+                    } else {
+                        theme.colors.text_faint
+                    };
+                    let text: gpui::SharedString = (*name).into();
+                    let run = gpui::TextRun {
+                        len: text.len(),
+                        font: theme.typography.ui.clone(),
+                        color,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    let line = window.text_system().shape_line(text, size, &[run], None);
+                    let height = size * 1.3;
+                    line.paint(
+                        point(at.x - line.width / 2., at.y - height / 2.),
+                        height,
+                        gpui::TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    )
+                    .ok();
+                }
+            },
+        )
+        .size_full()
+    }
+}
+
+/// The columns a [`Spectrogram`] draws: band levels from 0 to 1, lowest band first, one column
+/// per analysis frame, the newest last. It keeps at most `columns` of them and is cheap to
+/// clone, so a view can hold it and hand a clone to the element each frame.
+#[derive(Clone)]
+pub struct SpectrogramHistory {
+    inner: std::rc::Rc<std::cell::RefCell<HistoryInner>>,
+}
+
+struct HistoryInner {
+    rows: usize,
+    columns: usize,
+    cells: std::collections::VecDeque<Vec<f32>>,
+    version: u64,
+}
+
+impl SpectrogramHistory {
+    /// An empty history of `rows` bands and room for `columns` frames.
+    pub fn new(rows: usize, columns: usize) -> Self {
+        Self {
+            inner: std::rc::Rc::new(std::cell::RefCell::new(HistoryInner {
+                rows: rows.max(1),
+                columns: columns.max(1),
+                cells: Default::default(),
+                version: 0,
+            })),
+        }
+    }
+
+    /// Add the newest frame's band levels, lowest band first. Missing bands are silent and
+    /// extra ones are dropped; the oldest frame goes once there are `columns`.
+    pub fn push_column(&self, levels: &[f32]) {
+        let mut inner = self.inner.borrow_mut();
+        let rows = inner.rows;
+        let column = (0..rows)
+            .map(|row| levels.get(row).copied().unwrap_or(0.).clamp(0., 1.))
+            .collect();
+        if inner.cells.len() == inner.columns {
+            inner.cells.pop_front();
+        }
+        inner.cells.push_back(column);
+        inner.version += 1;
+    }
+
+    /// Forget every frame.
+    pub fn clear(&self) {
+        let mut inner = self.inner.borrow_mut();
+        inner.cells.clear();
+        inner.version += 1;
+    }
+
+    /// How many frames it holds.
+    pub fn len(&self) -> usize {
+        self.inner.borrow().cells.len()
+    }
+
+    /// Whether it holds no frames.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The level at `column` (0 = the left edge of the picture) and `row` (0 = the top, the
+    /// highest band), as the picture draws it: frames fill in from the right.
+    pub fn level(&self, column: usize, row: usize) -> f32 {
+        let inner = self.inner.borrow();
+        let empty = inner.columns - inner.cells.len();
+        if column < empty || row >= inner.rows {
+            return 0.;
+        }
+        inner.cells[column - empty][inner.rows - 1 - row]
+    }
+}
+
+/// A scrolling picture of a spectrum over time: one column per frame of a
+/// [`SpectrogramHistory`], the newest on the right, high bands on top, coloured on the heat
+/// ramp. It is painted as one image, rebuilt only when the history or the theme changes, so a
+/// few hundred bands by a few hundred frames stays cheap.
+#[derive(IntoElement)]
+pub struct Spectrogram {
+    id: gpui::ElementId,
+    history: SpectrogramHistory,
+}
+
+impl Spectrogram {
+    /// A picture of `history`.
+    pub fn new(id: impl Into<gpui::ElementId>, history: &SpectrogramHistory) -> Self {
+        Self {
+            id: id.into(),
+            history: history.clone(),
+        }
+    }
+}
+
+/// The picture a [`Spectrogram`] last built and what it was built from.
+struct SpectrogramPicture {
+    version: u64,
+    ramp: Vec<Hsla>,
+    image: Option<std::sync::Arc<gpui::RenderImage>>,
+}
+
+impl RenderOnce for Spectrogram {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let picture = window.use_keyed_state(self.id.clone(), cx, |_, _| SpectrogramPicture {
+            version: u64::MAX,
+            ramp: Vec::new(),
+            image: None,
+        });
+        let version = self.history.inner.borrow().version;
+        let ramp = theme.colors.heat.to_vec();
+        let stale = {
+            let picture = picture.read(cx);
+            picture.version != version || picture.ramp != ramp
+        };
+        if stale {
+            let (rows, columns) = {
+                let inner = self.history.inner.borrow();
+                (inner.rows, inner.columns)
+            };
+            let mut bytes = Vec::with_capacity(rows * columns * 4);
+            for row in 0..rows {
+                for column in 0..columns {
+                    let gpui::Rgba { r, g, b, a } =
+                        heat_color(&theme, self.history.level(column, row)).into();
+                    let byte = |channel: f32| (channel.clamp(0., 1.) * 255.).round() as u8;
+                    // RenderImage keeps RGBA storage but uploads it as BGRA.
+                    bytes.extend([byte(b), byte(g), byte(r), byte(a)]);
+                }
+            }
+            let image =
+                image::RgbaImage::from_raw(columns as u32, rows as u32, bytes).map(|pixels| {
+                    std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(pixels)]))
+                });
+            let old = picture.update(cx, |picture, _| {
+                picture.version = version;
+                picture.ramp = ramp;
+                std::mem::replace(&mut picture.image, image)
+            });
+            if let Some(old) = old {
+                window.drop_image(old).ok();
+            }
+        }
+        let image = picture.read(cx).image.clone();
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                if let Some(image) = image {
+                    window
+                        .paint_image(bounds, bounds, Default::default(), image, 0, false)
+                        .ok();
+                }
+            },
+        )
+        .size_full()
+    }
+}
+
+#[cfg(test)]
+mod spectrogram_tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_column_is_on_the_right_and_high_bands_on_top() {
+        let history = SpectrogramHistory::new(3, 4);
+        history.push_column(&[0.1, 0.2, 0.3]);
+        history.push_column(&[0.4, 0.5, 0.6]);
+        assert_eq!(history.level(0, 0), 0.);
+        assert_eq!(history.level(3, 0), 0.6);
+        assert_eq!(history.level(3, 2), 0.4);
+        assert_eq!(history.level(2, 0), 0.3);
+        for _ in 0..5 {
+            history.push_column(&[1.]);
+        }
+        assert_eq!(history.len(), 4);
+        assert_eq!(history.level(0, 2), 1.);
+        assert_eq!(history.level(0, 0), 0.);
+    }
+
+    #[test]
+    fn fifths_put_a_key_on_half_the_face() {
+        assert_eq!(chroma_position(7, true), 1);
+        assert_eq!(chroma_position(2, true), 2);
+        assert_eq!(chroma_position(7, false), 7);
+    }
+}

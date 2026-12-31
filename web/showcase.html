@@ -7,7 +7,9 @@
     <link rel="stylesheet" href="atelier/atelier.css" />
     <style>
       /* Layout of this page only; the components come from atelier.css. */
-      .sidebar { width: 240px; }
+      .sidebar { width: 264px; }
+      .sessions { flex: 1; min-height: 0; }
+      .sidebar .sessions .at-field { margin: 0; }
       .sidebar .at-field { margin: 0 var(--at-space-sm); }
       .sidebar__top { display: flex; flex-direction: column; gap: var(--at-space-sm); padding: var(--at-space-sm) 0; }
       .sidebar__top > .at-button { margin: 0 var(--at-space-sm); width: calc(100% - 2 * var(--at-space-sm)); }
@@ -15,18 +17,25 @@
       .inspector { width: 340px; }
       .inspector__body { display: flex; flex-direction: column; gap: var(--at-space-md); padding: var(--at-space-md); }
       .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--at-space-lg); padding: var(--at-space-xl); }
+      .studio-clip { display: flex; align-items: center; width: 200px; height: 48px; padding: 0 10px; border: 1px solid var(--at-accent); border-radius: var(--at-radius-sm); background: var(--at-accent-wash); font-size: var(--at-size-sm); }
+      .studio-scroll { height: 180px; border: 1px solid var(--at-border); border-radius: var(--at-radius-sm); }
+      .studio-history { overflow: hidden; border: 1px solid var(--at-border); border-radius: var(--at-radius-md); background: var(--at-background); }
+      .studio-tile { display: flex; flex-direction: column; gap: var(--at-space-sm); padding: var(--at-space-md); border: 1px solid var(--at-border); border-radius: var(--at-radius-md); background: var(--at-elevated); }
+      .studio-tile__picture { height: calc(48px * var(--at-tile-scale)); border-radius: var(--at-radius-sm); }
       .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--at-space-sm); }
       .stack { display: flex; flex-direction: column; gap: var(--at-space-md); }
       .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
       .swatches span { height: 22px; border-radius: var(--at-radius-xs); }
       .meters { display: flex; gap: 3px; height: 64px; }
-      .meters .at-meter > span { --_full: 64px; }
       .content-tabs { padding: var(--at-space-md) var(--at-space-xl) 0; }
       #content { display: flex; flex-direction: column; overflow: hidden; }
       .panel { flex: 1; min-height: 0; overflow: auto; }
       .panel[hidden] { display: none; }
       .transcript-pane { display: flex; flex-direction: column; overflow: hidden; }
-      .transcript-pane .at-transcript { flex: 1; overflow: auto; width: 100%; }
+      .transcript-pane #chat { flex: 1; min-height: 0; }
+      #activity { padding: 0 var(--at-space-sm) var(--at-space-xs); }
+      .chord-field { position: relative; width: 180px; }
+      .chord-field #chord-completions { position: absolute; top: 100%; left: 0; right: 0; z-index: 5; margin-top: 4px; }
       .composer-wrap { max-width: 760px; width: 100%; margin: 0 auto; padding: 0 var(--at-space-lg) var(--at-space-lg); }
       .welcome { position: relative; display: grid; place-items: center; }
       .welcome[hidden] { display: none; }
@@ -34,6 +43,14 @@
       .welcome__words { display: flex; flex-direction: column; align-items: center; gap: var(--at-space-xs); }
       .welcome__name { font-size: var(--at-size-display); }
       .content--clear { background: transparent; }
+      .figures { align-items: flex-end; gap: var(--at-space-lg); }
+      .figures__meters { align-items: stretch; flex-wrap: nowrap; gap: 3px; }
+      .figures__meters .stack { margin-left: var(--at-space-sm); }
+      .follow-strip { position: relative; flex: 1; min-width: 200px; height: 96px; overflow: hidden; border: 1px solid var(--at-border); border-radius: var(--at-radius-md); background: var(--at-background); }
+      .follow-strip__lane { position: absolute; inset: 0 auto 0 0; }
+      .follow-strip__bar { position: absolute; top: 0; bottom: 0; padding: 2px 4px; border-left: 1px solid var(--at-separator); color: var(--at-text-faint); font: var(--at-size-xs) var(--at-font-mono); }
+      .follow-strip__clip { position: absolute; top: 26px; height: 28px; border: 1px solid var(--at-accent); border-radius: var(--at-radius-sm); background: var(--at-accent-wash); }
+      .follow-strip__head { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--at-playhead); }
       @media (max-width: 1100px) { .inspector { display: none; } }
       @media (max-width: 760px) { .sidebar { display: none; } }
     </style>
@@ -43,6 +60,7 @@
     <div class="at-window">
       <header class="at-title-bar at-chrome" data-tauri-drag-region>
         <div class="at-title-bar__side">
+          <img class="at-title-bar__icon" src="app-icon.png" alt="" data-tauri-drag-region>
           <button class="at-button at-button--ghost at-button--sm at-button--icon" data-tooltip="Toggle sidebar"><span data-icon="sidebar-left"></span></button>
           <span class="at-badge at-badge--warning"><span class="at-status-dot at-status-dot--warning"></span>Needs approval</span>
         </div>
@@ -63,23 +81,8 @@
 
       <div class="at-window__body">
         <nav class="at-sidebar at-chrome sidebar">
-          <div class="sidebar__top">
-            <button class="at-button"><span data-icon="plus"></span>New session</button>
-            <label class="at-field"><span data-icon="search"></span><input placeholder="Search sessions" /></label>
-          </div>
+          <div id="sessions" class="sessions"></div>
           <div class="at-list">
-            <div class="at-caption">Running</div>
-            <button class="at-list-item" aria-current="page">
-              <span class="at-list-item__label">Fix flaky playback test</span>
-              <span class="at-status-dot at-status-dot--warning"></span>
-            </button>
-            <button class="at-list-item">
-              <span class="at-list-item__label">Add stems export to CLI</span>
-              <span class="at-spinner at-spinner--agent"></span>
-            </button>
-            <div class="at-caption">Today</div>
-            <button class="at-list-item"><span class="at-list-item__label">Port mixer graph to Atelier</span><span class="at-list-item__trailing">11:20</span></button>
-            <button class="at-list-item"><span class="at-list-item__label">Profile physical piano</span><span class="at-list-item__trailing">09:05</span></button>
             <div class="at-caption">Library</div>
             <button class="at-list-item"><span data-icon="music"></span><span class="at-list-item__label">Instruments</span></button>
             <button class="at-list-item"><span data-icon="loop"></span><span class="at-list-item__label">Loops</span></button>
@@ -91,7 +94,7 @@
               <div>uthree</div>
               <div class="at-small at-faint">auris-studio</div>
             </div>
-            <button class="at-button at-button--ghost at-button--sm at-button--icon" data-tooltip="Settings"><span data-icon="settings"></span></button>
+            <button class="at-button at-button--ghost at-button--sm at-button--icon" data-tooltip="Settings" data-shortcut="secondary-,"><span data-icon="settings"></span></button>
           </div>
         </nav>
 
@@ -131,8 +134,8 @@
                 <div class="at-section-header"><h3 class="at-heading">Transport</h3><span class="at-badge at-badge--success">Live</span></div>
                 <div class="row">
                   <button class="at-button at-button--ghost at-button--icon" data-tooltip="Back"><span data-icon="skip-back"></span></button>
-                  <button class="at-button at-button--ghost at-button--icon" aria-pressed="true" data-tooltip="Play"><span data-icon="play"></span></button>
-                  <button class="at-button at-button--ghost at-button--icon" data-tooltip="Record" style="color: var(--at-record)"><span data-icon="record"></span></button>
+                  <button class="at-button at-button--ghost at-button--icon" aria-pressed="true" data-tooltip="Play" data-shortcut="space"><span data-icon="play"></span></button>
+                  <button class="at-button at-button--ghost at-button--icon" data-tooltip="Record" data-shortcut="r" style="color: var(--at-record)"><span data-icon="record"></span></button>
                   <span class="at-display" style="font-size: var(--at-size-lg)">013.2.1</span>
                   <span class="at-mono at-muted">120 BPM · 4/4</span>
                 </div>
@@ -148,7 +151,60 @@
                   <span class="at-field"><input id="name" value="Midnight Drive" /></span>
                   <span class="at-form-field__help">Shown in the title bar and on export.</span>
                 </div>
-                <span class="at-field at-field--area"><textarea placeholder="Notes for the session…"></textarea></span>
+                <div class="at-form-field chord-field">
+                  <label for="chord">Chord</label>
+                  <span class="at-field"><input id="chord" placeholder="Chord (try C)" autocomplete="off" /></span>
+                  <div id="chord-completions" hidden></div>
+                </div>
+                <span class="at-field at-field--area"><textarea id="notes" placeholder="Notes for the session…">Bridge: try the pad an octave down and let the bass rest for two bars before the last chorus.
+Vocal take 3 is the keeper; comp the second verse from take 5.
+Ask about the tempo map: the click drifts after bar 64.
+Remember to print the stems at 48 kHz.</textarea></span>
+                <div class="row">
+                  <span class="at-small at-muted">Track</span>
+                  <span id="inline-name" tabindex="0" title="Double-click to rename">Lead vocal</span>
+                  <span class="at-small at-muted">double-click to rename in place</span>
+                </div>
+              </div>
+
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Event list</h3></div>
+                <div id="event-table" style="height: 180px"></div>
+                <span class="at-small at-muted">Double-click a cell to edit it; Return moves down the column.</span>
+              </div>
+
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Figures</h3></div>
+                <div class="row figures">
+                  <div class="row figures__meters">
+                    <div class="at-meter" id="meter-left"></div>
+                    <div class="at-meter" id="meter-right"></div>
+                    <div class="stack">
+                      <div class="at-stat at-stat--md"><span class="at-stat__caption">Peak L</span><span class="at-stat__figure"><span class="at-stat__value">−1.5</span><span class="at-stat__unit">dB</span></span></div>
+                      <div class="at-stat at-stat--md" data-tone="danger"><span class="at-stat__caption">Peak R</span><span class="at-stat__figure"><span class="at-stat__value">+0.8</span><span class="at-stat__unit">dB · clipped</span></span></div>
+                    </div>
+                  </div>
+                  <div class="at-stat"><span class="at-stat__caption">Integrated</span><span class="at-stat__figure"><span class="at-stat__value">−14.2</span><span class="at-stat__unit">LUFS</span></span></div>
+                  <div class="at-stat" data-tone="danger"><span class="at-stat__caption">True peak</span><span class="at-stat__figure"><span class="at-stat__value">+0.4</span><span class="at-stat__unit">dBTP</span></span></div>
+                  <div class="at-stat"><span class="at-stat__caption">Range</span><span class="at-stat__figure"><span class="at-stat__value"></span><span class="at-stat__unit">LU</span></span></div>
+                  <div class="at-stat at-stat--display"><span class="at-stat__caption">Tempo</span><span class="at-stat__figure"><span class="at-stat__value">120.00</span><span class="at-stat__unit">BPM</span></span></div>
+                  <div class="at-stat at-stat--inline at-stat--sm"><span class="at-stat__caption">Position</span><span class="at-stat__figure"><span class="at-stat__value">013.2.1</span></span></div>
+                </div>
+              </div>
+
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Colours</h3></div>
+                <div class="row" id="caption-swatches"></div>
+                <div id="caption-picker" style="max-width: 340px" hidden></div>
+              </div>
+
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Following the playhead</h3></div>
+                <div class="row">
+                  <div id="follow-strip" class="follow-strip"></div>
+                  <button id="follow-play" class="at-button at-button--icon" title="Play"></button>
+                </div>
+                <span class="at-small at-muted">Scroll the strip while it plays.</span>
               </div>
 
               <div class="at-card at-card--padded">
@@ -158,8 +214,19 @@
                 <label class="at-checkbox"><input type="checkbox" checked />Snap to grid</label>
                 <div class="row" style="flex-wrap: nowrap">
                   <span class="at-small at-muted" style="flex: none; width: 56px">Volume</span>
-                  <input class="at-slider" type="range" value="70" />
-                  <span class="at-small at-mono at-muted" style="flex: none; width: 64px; text-align: right">−3.2 dB</span>
+                  <input class="at-slider" type="range" min="0" max="1" step="0.01" value="0.72" data-default="0.75" data-readout="volume" aria-label="Volume" />
+                  <output class="at-small at-mono at-muted" style="flex: none; width: 64px; text-align: right"></output>
+                </div>
+                <div class="row" style="flex-wrap: nowrap">
+                  <span class="at-small at-muted" style="flex: none; width: 56px">Pan</span>
+                  <input class="at-slider at-slider--bipolar" type="range" min="0" max="1" step="0.01" value="0.42" data-readout="pan" aria-label="Pan" />
+                  <output class="at-small at-mono at-muted" style="flex: none; width: 64px; text-align: right"></output>
+                </div>
+                <div class="row" style="gap: var(--at-space-lg)">
+                  <div class="at-knob" data-value="0.62" data-bipolar data-readout="gain"><span class="at-knob__label">Low</span><output class="at-knob__readout"></output></div>
+                  <div class="at-knob" data-value="0.5" data-bipolar data-readout="gain"><span class="at-knob__label">Mid</span><output class="at-knob__readout"></output></div>
+                  <div class="at-knob" data-value="0.35" data-bipolar data-readout="gain"><span class="at-knob__label">High</span><output class="at-knob__readout"></output></div>
+                  <div class="at-knob" data-value="0.8" data-default="0.8" data-readout="percent" style="--_value-color: var(--at-category-3)"><span class="at-knob__label">Drive</span><output class="at-knob__readout"></output></div>
                 </div>
               </div>
 
@@ -191,13 +258,52 @@
               </div>
 
               <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Dialogs and permissions</h3></div>
+                <div class="row">
+                  <button class="at-button" id="open-approval">Approval dialog…</button>
+                  <button class="at-button" id="open-reviewing">While reviewing…</button>
+                  <button class="at-button at-button--danger" id="open-delete">Delete clip…</button>
+                </div>
+                <div class="row"><span id="permission-sample"></span><span id="permission-bypass"></span></div>
+                <span class="at-small at-muted" id="dialog-answer">Answers show here.</span>
+              </div>
+
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Processing chain</h3><span class="at-small at-muted">Drag to reorder</span></div>
+                <div id="chain-demo"></div>
+              </div>
+
+              <div class="at-card at-card--padded">
+                <div class="at-section-header"><h3 class="at-heading">Run cost and report</h3></div>
+                <div id="run-cost-demo"></div>
+                <div id="run-report-demo"></div>
+              </div>
+
+              <div class="at-card at-card--padded" style="grid-column: 1 / -1">
+                <div class="at-section-header"><h3 class="at-heading">Log</h3><span class="at-small at-muted">Drag across the lines and copy: one record to a line.</span></div>
+                <div id="log" style="max-height: 160px; overflow: auto"></div>
+              </div>
+
+              <div class="at-card at-card--padded" style="grid-column: 1 / -1">
+                <div class="at-section-header"><h3 class="at-heading">Node canvas</h3><span class="at-small at-muted" id="graph-event">Drag nodes, wire an output to an input, pan the background.</span></div>
+                <div id="graph" style="height: 380px; border-radius: var(--at-radius-md)"></div>
+                <span class="at-small at-muted">A task graph: "After" takes every step wired into it, and two steps wait on the person and one is at work.</span>
+                <div id="task-graph" style="height: 400px; border-radius: var(--at-radius-md)"></div>
+              </div>
+
+              <div class="at-card at-card--padded" style="grid-column: 1 / -1">
+                <div class="at-section-header"><h3 class="at-heading">Preferences</h3><span class="at-small at-muted" id="prefs-event">Search “mic”, or open Keyboard and record a shortcut.</span></div>
+                <div id="prefs" style="height: 460px; border-radius: var(--at-radius-md); overflow: hidden"></div>
+              </div>
+
+              <div class="at-card at-card--padded">
                 <div class="at-section-header"><h3 class="at-heading">Categories and meters</h3></div>
                 <div class="swatches" id="categories"></div>
                 <div class="meters">
-                  <div class="at-meter"><span style="height: 82%; --_full: 64px"></span></div>
-                  <div class="at-meter"><span style="height: 64%; --_full: 64px"></span></div>
-                  <div class="at-meter"><span style="height: 95%; --_full: 64px"></span></div>
-                  <div class="at-meter"><span style="height: 40%; --_full: 64px"></span></div>
+                  <div class="at-meter" style="--level: 0.82; --peak: 0.86"><span class="at-meter__peak"></span></div>
+                  <div class="at-meter" style="--level: 0.64; --peak: 0.7"><span class="at-meter__peak"></span></div>
+                  <div class="at-meter" style="--level: 0.95; --peak: 0.97" data-clipped><span class="at-meter__peak"></span></div>
+                  <div class="at-meter" style="--level: 0.4"></div>
                 </div>
               </div>
 
@@ -213,41 +319,20 @@
           </section>
 
           <section class="panel transcript-pane" data-view="agent" hidden>
-            <div class="at-transcript">
-              <span class="at-context-chip" style="align-self: flex-end"><span data-icon="file"></span>engine/tests/playback.rs</span>
-              <div class="at-user-message">The playback test fails about one run in ten on Windows. Find out why and fix it.</div>
-              <span class="at-thought"><span data-icon="brain"></span>Thought for 9 s<span data-icon="chevron-right"></span></span>
-              <div class="at-tool-group">
-                <div class="at-caption" style="padding: 4px 0">Used 3 tools</div>
-                <div class="at-tool-call"><span data-icon="code"></span>Ran the test 50 times<span class="at-tool-call__name">bash</span><span class="at-tool-call__done" data-icon="check"></span></div>
-                <div class="at-tool-call"><span data-icon="eye"></span>Read engine/src/transport.rs<span class="at-tool-call__name">read</span><span class="at-tool-call__done" data-icon="check"></span></div>
-                <div class="at-tool-call"><span data-icon="file"></span>Edited engine/src/transport.rs<span class="at-tool-call__name">edit</span><span class="at-tool-call__done" data-icon="check"></span></div>
-              </div>
-              <pre class="at-code">test playback::starts_from_zero ... FAILED
-
-assertion `left == right` failed
-  left: 0
- right: 512</pre>
-              <div class="at-assistant-message">
-                <div class="at-assistant-message__header"><span class="at-avatar at-avatar--agent"><span data-icon="logo-anthropic"></span></span><strong>Assistant</strong><span class="at-faint">Claude Opus 5.5 · 41 s</span></div>
-                <p>Found it. <code class="at-mono">play()</code> returns before the audio thread has taken its first block, so a position read right after it can still be zero.</p>
-              </div>
-              <div class="at-approval">
-                <strong><span data-icon="alert" style="color: var(--at-warning)"></span> Run the workspace tests?</strong>
-                <span class="at-small at-muted">Runs <span class="at-mono">cargo test --workspace</span>. Nothing is pushed.</span>
-                <div class="at-approval__actions"><span class="at-small at-muted">Always allow</span><span class="at-spacer"></span><button class="at-button at-button--sm">Deny</button><button class="at-button at-button--sm at-button--primary">Run</button></div>
-              </div>
-            </div>
+            <div id="chat"></div>
             <div class="composer-wrap">
+              <div id="activity"></div>
+              <div id="queue"></div>
               <div class="at-composer at-agent-glow">
                 <span class="at-context-chip"><span data-icon="paperclip"></span>Selection: 2 clips</span>
-                <textarea rows="2" placeholder="Reply, or describe a change…"></textarea>
+                <textarea id="draft" rows="2" placeholder="Reply, or describe a change…"></textarea>
                 <div class="at-composer__bar">
                   <button class="at-button at-button--ghost at-button--sm at-button--icon" data-tooltip="Attach"><span data-icon="paperclip"></span></button>
                   <button class="at-button at-button--ghost at-button--sm"><span data-icon="logo-anthropic"></span>Claude Opus 5.5<span class="at-button__after" data-icon="chevron-down"></span></button>
+                  <span id="permission"></span>
                   <span class="at-spacer"></span>
                   <span class="at-kbd">Enter</span>
-                  <button class="at-button at-button--primary at-button--icon at-composer__send" data-tooltip="Send"><span data-icon="arrow-up"></span></button>
+                  <button id="send" class="at-button at-button--primary at-button--icon at-composer__send" data-tooltip="Send"><span data-icon="arrow-up"></span></button>
                 </div>
               </div>
             </div>
@@ -272,11 +357,9 @@ assertion `left == right` failed
             <div class="at-tabs"><button aria-selected="true">Changes</button><button>Tasks</button><button>Terminal</button></div>
           </div>
           <div class="inspector__body">
-            <div class="at-section-header"><span class="at-caption">3 files changed</span><span class="at-badge"><span data-icon="code"></span>claude/fix-playback</span></div>
-            <div class="at-list" style="padding: 0">
-              <button class="at-list-item"><span data-icon="file"></span><span class="at-list-item__label">engine/src/transport.rs</span><span class="at-mono at-small" style="color: var(--at-success)">+9</span><span class="at-mono at-small" style="color: var(--at-danger)">−1</span></button>
-              <button class="at-list-item"><span data-icon="file"></span><span class="at-list-item__label">engine/tests/playback.rs</span><span class="at-mono at-small" style="color: var(--at-success)">+4</span><span class="at-mono at-small" style="color: var(--at-danger)">−6</span></button>
-            </div>
+            <div id="plan"></div>
+            <div id="changes"></div>
+            <div class="row"><span class="at-badge"><span data-icon="code"></span>claude/fix-playback</span></div>
             <div class="at-card at-card--padded">
               <div class="row"><span data-icon="code"></span><strong>Workspace tests</strong><span class="at-spacer"></span><span class="at-small at-faint">Queued</span></div>
               <span class="at-small at-muted">Starts when you allow it</span>
@@ -288,12 +371,12 @@ assertion `left == right` failed
       </div>
 
       <footer class="at-status-bar at-chrome">
-        <span>Auto mode</span><span>Context 38 %</span><span class="at-spacer"></span><span class="at-badge at-badge--warning">1 waiting</span>
+        <span>Auto mode</span><span>Context 38 %</span><span class="at-spacer"></span><span id="live-mcp-slot"></span><span class="at-badge at-badge--warning">1 waiting</span>
       </footer>
     </div>
 
     <script type="module">
-      import { hydrate, setTheme, theme } from "./atelier/atelier.js";
+      import { activity, approvalDialog, chainList, changedFiles, chat, colorPicker, colorSwatch, completionKeys, completions, conversationList, growLines, follow, hydrate, icon, liveIndicator, meterPosition, runCost, runReport, setMeter, inlineEdit, keybindings, logView, table, messageQueue, nodeCanvas, openDialog, permissionPicker, planView, preferences, setTheme, theme } from "./atelier/atelier.js";
       import { AmbientBackdrop, AMBIENCES } from "./atelier/ambient.js";
 
       const params = new URLSearchParams(location.search);
@@ -312,10 +395,602 @@ assertion `left == right` failed
       };
       hydrate();
       sync();
+
+      const liveMcp = liveIndicator({
+        label: "MCP · Claude Code",
+        active: false,
+        tooltip: "Connected via live bridge: Claude Code (click to toggle active state)",
+      });
+      let liveBusy = false;
+      liveMcp.style.cursor = "pointer";
+      liveMcp.addEventListener("click", () => {
+        liveBusy = !liveBusy;
+        liveMcp.update({ active: liveBusy });
+      });
+      document.getElementById("live-mcp-slot")?.replaceWith(liveMcp);
+
+      const chainSlots = [
+        { label: "EQ · 3-Band", enabled: true, open: true, body: "High shelf +2.5 dB · Low cut 80 Hz" },
+        { label: "Compressor", enabled: true, open: false, body: "Ratio 3:1 · Attack 12 ms" },
+        { label: "Plate Reverb", enabled: false, open: false, body: "Decay 1.8 s · Mix 18%" },
+      ];
+      const chainDemo = chainList(document.getElementById("chain-demo"), {
+        slots: chainSlots,
+        addLabel: "Add effect…",
+        onToggleOpen: (index, open) => {
+          chainSlots[index].open = open;
+          chainDemo.update({ slots: chainSlots });
+        },
+        onToggleEnabled: (index, enabled) => {
+          chainSlots[index].enabled = enabled;
+          chainDemo.update({ slots: chainSlots });
+        },
+        onReorder: (from, delta) => {
+          const [moved] = chainSlots.splice(from, 1);
+          chainSlots.splice(from + delta, 0, moved);
+          chainDemo.update({ slots: chainSlots });
+        },
+        onAdd: () => {
+          chainSlots.push({ label: `Delay ${chainSlots.length + 1}`, enabled: true, open: false, body: "Time 1/8 · Feedback 25%" });
+          chainDemo.update({ slots: chainSlots });
+        },
+      });
+      document.getElementById("run-cost-demo")?.append(
+        runCost({
+          elapsed: 84,
+          input: 12040,
+          output: 1960,
+          breakdown: { model: 52, tools: 24, other: 8 },
+          tools: [
+            { name: "normalize_mix", calls: 2, elapsed: 14.2 },
+            { name: "edit_notes", calls: 6, elapsed: 9.8 },
+          ],
+        }),
+      );
+      document.getElementById("run-report-demo")?.append(
+        runReport({
+          issues: [
+            { kind: "substituted", requested: "Solo violin", actual: "String ensemble", reason: "No solo preset installed" },
+            { kind: "unmet", requested: "Japanese vocal lead", actual: "Instrumental guide", reason: "Voice engine offline" },
+          ],
+          failedTools: [{ name: "search_instruments", count: 2 }],
+        }),
+      );
+
+      // An event list: notes, a controller and a bend, the second note sounding.
+      const events = [
+        ["1.1", "C4", "96", 0],
+        ["1.2", "E4", "88", 0],
+        ["1.3", "CC11 Expression", "72", 1],
+        ["1.3", "G4", "90", 0],
+        ["2.1", "Pitch bend", "+2", 2],
+        ["2.1", "C5", "100", 0],
+        ["2.3", "B4", "84", 0],
+      ].map(([at, event, value, family], index) => ({ cells: [at, event, value], mark: family, tinted: family > 0, active: index === 1 }));
+      const eventTable = table(document.getElementById("event-table"), {
+        columns: [{ title: "Pos", width: 48, end: true, mono: true }, { title: "Event" }, { title: "Value", width: 56, end: true, mono: true }],
+        rows: events,
+      });
+      const editCell = (row, column) => {
+        const cell = eventTable.cell(row, column);
+        if (!cell) return;
+        cell.scrollIntoView({ block: "nearest" });
+        let walked = false;
+        const field = inlineEdit(cell, {
+          minWidth: 80,
+          hint: ["Bar.beat, such as 2.3", "A note, CC11 or Pitch bend", "0 to 127"][Math.min(column, 2)],
+          onCommit: (text) => {
+            events[row].cells[column] = text.trim();
+            eventTable.update(events);
+            // Return walks to the same cell of the next row, as a list editor does.
+            if (walked && row + 1 < events.length) requestAnimationFrame(() => editCell(row + 1, column));
+          },
+        });
+        // Seen before the field's own Return handler, which commits.
+        field.field.addEventListener("keydown", (event) => (walked = event.key === "Enter" && !event.isComposing), true);
+      };
+      eventTable.cell(0, 0).closest(".at-table").addEventListener("atelier:cell-activate", (event) => editCell(event.detail.row, event.detail.column));
+
+      // A strip of bars that pages along as it plays; scrolled away, it stays put and offers a
+      // way back. The page draws the strip; the kit gives the following and the button.
+      {
+        const length = 64, span = 16, beatsPerSecond = 4;
+        const strip = document.getElementById("follow-strip");
+        const lane = document.createElement("div");
+        lane.className = "follow-strip__lane";
+        for (let bar = 0; bar < length / 4; bar++) {
+          const line = document.createElement("div");
+          line.className = "follow-strip__bar";
+          line.style.left = `${((bar * 4) / length) * 100}%`;
+          line.textContent = bar + 1;
+          lane.append(line);
+        }
+        for (const [start, size] of [[2, 6], [12, 10], [26, 4], [34, 12], [50, 8]]) {
+          const clip = document.createElement("div");
+          clip.className = "follow-strip__clip";
+          clip.style.left = `${(start / length) * 100}%`;
+          clip.style.width = `${(size / length) * 100}%`;
+          lane.append(clip);
+        }
+        const head = document.createElement("div");
+        head.className = "follow-strip__head";
+        lane.append(head);
+        const back = document.createElement("button");
+        back.className = "at-button at-button--sm at-back-to-playhead";
+        back.hidden = true;
+        strip.append(lane, back);
+        hydrate(strip);
+        const following = follow();
+        let offset = 0, at = 2, playing = false, then = 0;
+        const beatWidth = () => strip.clientWidth / span;
+        const draw = () => {
+          lane.style.width = `${beatWidth() * length}px`;
+          lane.style.transform = `translateX(${-offset * beatWidth()}px)`;
+          head.style.left = `${at * beatWidth()}px`;
+          const side = following.side(offset, span, at);
+          back.hidden = !side;
+          if (side && back.dataset.side !== side) {
+            back.dataset.side = side;
+            back.replaceChildren(...(side === "before" ? [icon("chevron-left"), "Back to playhead"] : ["Back to playhead", icon("chevron-right")]));
+          }
+        };
+        const tick = (now) => {
+          if (!playing) return;
+          at = (at + ((now - then) / 1000) * beatsPerSecond) % length;
+          then = now;
+          const to = following.update(offset, span, at, true);
+          if (to != null) offset = Math.min(to, length - span);
+          draw();
+          requestAnimationFrame(tick);
+        };
+        const play = document.getElementById("follow-play");
+        const showPlay = () => {
+          play.replaceChildren(icon(playing ? "pause" : "play"));
+          play.title = playing ? "Pause" : "Play";
+        };
+        play.addEventListener("click", () => {
+          playing = !playing;
+          following.update(offset, span, at, playing);
+          showPlay();
+          if (playing) {
+            then = performance.now();
+            requestAnimationFrame(tick);
+          }
+        });
+        strip.addEventListener("wheel", (event) => {
+          event.preventDefault();
+          const along = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+          offset = Math.min(Math.max(offset + along / beatWidth(), 0), length - span);
+          draw();
+        }, { passive: false });
+        back.addEventListener("click", () => {
+          offset = Math.min(following.page(span, at), length - span);
+          following.engage();
+          draw();
+        });
+        showPlay();
+        draw();
+      }
+
+      // Meters on the dB scale; the right one went over and holds its clip light.
+      // Caption colours: a swatch each, and a picker under the row for the one pressed.
+      {
+        const captions = [["Chords", "#F4F1EA"], ["Lyrics", "#FFFFFF"], ["Meter", "#3D7BFF"]];
+        const row = document.getElementById("caption-swatches");
+        const holder = document.getElementById("caption-picker");
+        let open = null;
+        const swatches = captions.map(([name, color], index) => {
+          const swatch = colorSwatch(color, { label: name });
+          swatch.addEventListener("click", () => {
+            open = open === index ? null : index;
+            swatches.forEach((other, at) => other.setAttribute("aria-pressed", String(at === open)));
+            holder.hidden = open === null;
+            if (open !== null) colorPicker(holder, { value: captions[open][1], presets: ["#FFFFFF", "#F4F1EA", "#D8D2C4", "#101010", "#FFC94A"] });
+          });
+          const item = document.createElement("label");
+          item.className = "row";
+          item.append(swatch, name);
+          row.append(item);
+          return swatch;
+        });
+        holder.addEventListener("atelier:color", ({ detail: { value } }) => {
+          captions[open][1] = value;
+          swatches[open].style.setProperty("--_color", value);
+          swatches[open].title = `${captions[open][0]} · ${value}`;
+        });
+      }
+      setMeter(document.getElementById("meter-left"), { level: meterPosition(-4), peak: meterPosition(-1.5) });
+      setMeter(document.getElementById("meter-right"), { level: meterPosition(-7), peak: meterPosition(0.8), clipped: true });
+
+      // Notes that wrap and grow to four rows, then scroll; and a chord field whose suggestions
+      // follow Up, Down and Tab while focus stays in it.
+      growLines(document.getElementById("notes"), { minLines: 2, maxLines: 4 });
+      {
+        const CHORDS = ["Cmaj7", "Cm7", "C7", "Csus4", "Dm7", "Em7", "G7", "bVII7"];
+        const chord = document.getElementById("chord");
+        const list = document.getElementById("chord-completions");
+        let selected = 0;
+        let dismissed = false;
+        const matches = () => {
+          const typed = chord.value.trim().toLowerCase();
+          return typed ? CHORDS.filter((name) => name.toLowerCase().startsWith(typed) && name.length > typed.length) : [];
+        };
+        const accept = (index) => {
+          const name = matches()[index];
+          if (name) chord.setRangeText(name, 0, chord.value.length, "end");
+          dismissed = true;
+          draw();
+        };
+        const draw = () => {
+          const items = matches();
+          list.hidden = dismissed || !items.length || document.activeElement !== chord;
+          completions(list, { items, selected, rows: 4, onSelect: accept });
+        };
+        completionKeys(chord, {
+          isOpen: () => !list.hidden,
+          onPrevious: () => ((selected = (selected + matches().length - 1) % matches().length), draw()),
+          onNext: () => ((selected = (selected + 1) % matches().length), draw()),
+          onAccept: () => accept(selected),
+          onDismiss: () => ((dismissed = true), draw()),
+        });
+        chord.addEventListener("input", () => ((selected = 0), (dismissed = false), draw()));
+        chord.addEventListener("focus", draw);
+        chord.addEventListener("blur", draw);
+      }
+
+      // A label edited where it is shown: Return or a press elsewhere commits, Escape closes.
+      const trackName = document.getElementById("inline-name");
+      const rename = () =>
+        inlineEdit(trackName, {
+          onCommit: (text) => {
+            trackName.textContent = text.trim();
+          },
+        });
+      trackName.addEventListener("dblclick", rename);
+      trackName.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") rename();
+      });
+
+      // Sample readouts for the sliders and knobs, which keep their own values: the page plays
+      // nothing. An application formats its own units.
+      const signed = (amount, decimals, unit = "") => {
+        const rounded = Number(amount.toFixed(decimals));
+        return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded).toFixed(decimals)}${unit}`;
+      };
+      const readouts = {
+        volume: (value) => (value <= 0.001 ? "−∞ dB" : signed(value >= 0.75 ? (value - 0.75) * 24 : 60 * Math.log10(value / 0.75), 1, " dB")),
+        pan: (value) => {
+          const amount = Math.round((value - 0.5) * 100);
+          return amount === 0 ? "C" : amount < 0 ? `L ${-amount}` : `R ${amount}`;
+        },
+        gain: (value) => signed((value - 0.5) * 24, 1),
+        percent: (value) => `${Math.round(value * 100)} %`,
+      };
+      for (const control of document.querySelectorAll("[data-readout]")) {
+        const output = control.querySelector("output") || control.parentElement.querySelector("output");
+        const show = () => (output.textContent = readouts[control.dataset.readout](Number(control.value)));
+        control.addEventListener("input", show);
+        show();
+      }
       document.getElementById("direction").addEventListener("atelier:select", (event) => setTheme({ direction: event.detail.value }));
       document.getElementById("appearance").addEventListener("atelier:select", (event) => setTheme({ appearance: event.detail.value }));
       document.getElementById("views").addEventListener("atelier:select", (event) => showView(event.detail.value));
       if (params.get("view")) showView(params.get("view"));
+
+      // The conversation: a ChatView driven as an application would, with a mock agent.
+      const conversation = chat(document.getElementById("chat"), { logo: "logo-anthropic", openAttachments: true });
+      // An application opens the file; the page says so in the transcript.
+      document.getElementById("chat").addEventListener("atelier:open-attachment", (event) => conversation.push({ kind: "status", text: `Opened ${event.detail.label}` }));
+      conversation.push({ kind: "user", text: "The playback test fails about one run in ten on Windows. Find out why and fix it.", attachments: ["engine/tests/playback.rs"] });
+      conversation.push({ kind: "reasoning", summary: "Thought for 9 s", text: "One in ten points at a race rather than a logic error. The test starts the transport and reads the position straight away; if the audio thread has not taken the first block yet, the position is still zero." });
+      conversation.push({ kind: "tool", name: "bash", summary: "Ran the test 50 times", state: "succeeded", icon: "code", detail: "$ for i in $(seq 50); do cargo test -p auris-engine playback; done\n→ 6 failures in 50 runs" });
+      conversation.push({ kind: "tool", name: "read", summary: "Read engine/src/transport.rs", state: "succeeded", icon: "eye" });
+      conversation.push({ kind: "tool", name: "edit", summary: "Edited engine/src/transport.rs", state: "succeeded", icon: "file" });
+      const output = Object.assign(document.createElement("pre"), { className: "at-code", textContent: "test playback::starts_from_zero ... FAILED\n\nassertion `left == right` failed\n  left: 0\n right: 512" });
+      conversation.push({ kind: "custom", element: output });
+      conversation.push({
+        kind: "assistant",
+        meta: "Claude Opus 5.5 · 41 s",
+        text: "Found it. `play()` returns **before** the audio thread has taken its first block, so a position read right after it can still be zero.\n\n| Platform | Runs | Failures |\n|---|---|---|\n| Windows | 50 | 6 |\n| macOS | 50 | 0 |\n\nThe fix makes `play()` wait for the first block to be acknowledged, with a timeout so a stalled device cannot hang the UI:\n\n1. Send `Command::Play`\n2. Wait up to *250 ms* for the acknowledgement\n3. Report `DeviceStalled` otherwise ([why a timeout](https://docs.rs/crossbeam-channel))\n\n```rust\nself.started.recv_timeout(START_TIMEOUT)?;\n```",
+      });
+      // `?ask=single` or `?ask=multiple` ends the turn on a question instead of an approval.
+      if (params.get("ask") === "multiple") {
+        conversation.push({ kind: "choices", question: "Which platforms should the test suite run on?", options: ["Windows", "macOS", "Linux"], multiple: true });
+      } else if (params.get("ask")) {
+        conversation.push({
+          kind: "choices",
+          question: "The same race is in the recorder. Fix it there too?",
+          options: [{ label: "Fix both", detail: "One change, two files" }, { label: "Only playback", detail: "Leave the recorder for a separate change" }, "Show me the recorder first"],
+        });
+      } else {
+        conversation.push({ kind: "approval", title: "Run the workspace tests?", body: "Runs cargo test --workspace. Nothing is pushed.", allowLabel: "Run", offerAlways: true });
+      }
+      const reply = async (text) => {
+        const answer = conversation.push({ kind: "assistant", streaming: true, meta: "Claude Opus 5.5", text: "" });
+        for (const word of text.split(" ")) {
+          conversation.append(answer, (conversation.entries().find((entry) => entry.id === answer).text ? " " : "") + word);
+          await new Promise((done) => setTimeout(done, 40));
+        }
+        conversation.finish(answer);
+      };
+      document.getElementById("chat").addEventListener("atelier:chose", (event) => reply(`Going with option ${event.detail.picked.map((index) => index + 1).join(" and ")}.`));
+      const permission = permissionPicker(document.getElementById("permission"));
+
+      // Messages sent while the turn runs wait above the composer.
+      const queued = ["Also check the recorder for the same race", "Then update the CHANGELOG\nunder Fixed"];
+      let queuePaused = false;
+      const queueRoot = document.getElementById("queue");
+      const queue = messageQueue(queueRoot, { messages: queued });
+      const redrawQueue = () => queue.update({ messages: queued, paused: queuePaused, editable: !draft.value });
+      queueRoot.addEventListener("atelier:queue-pause", (event) => ((queuePaused = event.detail.paused), redrawQueue()));
+      queueRoot.addEventListener("atelier:queue-remove", (event) => (queued.splice(event.detail.index, 1), redrawQueue()));
+      queueRoot.addEventListener("atelier:queue-edit", (event) => {
+        draft.value = queued.splice(event.detail.index, 1)[0];
+        redrawQueue();
+        draft.focus();
+      });
+      queueRoot.addEventListener("atelier:queue-send-now", (event) => {
+        const [text] = queued.splice(event.detail.index, 1);
+        redrawQueue();
+        conversation.jumpToLatest();
+        conversation.push({ kind: "user", text });
+      });
+
+      // The sessions in the sidebar.
+      const sessionsRoot = document.getElementById("sessions");
+      const sessions = [
+        { title: "Fix flaky playback test", status: "awaitingApproval", preview: "Run `cargo test --workspace`?" },
+        { title: "Add stems export to CLI", status: "running", preview: "Writing the --stems flag and its help text" },
+        { title: "Port mixer graph to Atelier", when: "11:20", preview: "The canvas now draws wires with NodeCanvas." },
+        { title: "Profile physical piano", when: "09:05", preview: "Most of the time goes to the soundboard filter." },
+        { title: "", when: "Yesterday", preview: "How do I add a word to the VOICEVOX dictionary?" },
+      ];
+      logView(document.getElementById("log"), {
+        lines: [
+          { key: 1, time: "0s", level: "info", source: "auris::app", message: "Opened “Night drive.auris”" },
+          { key: 2, time: "3s", level: "debug", source: "auris_session::library::soundfonts", message: "Loaded 3 soundfonts in 412 ms" },
+          { key: 3, time: "12s", level: "warn", source: "auris::audio", message: "Lost the output device; falling back to the default output" },
+          { key: 4, time: "12s", level: "error", source: "auris_session::plugin_worker", message: "Plugin “Tape Echo” stopped answering and was restarted" },
+          { key: 5, time: "13s", level: "info", source: "auris::audio", message: "Playing at 48 kHz, 256 frames" },
+        ],
+      });
+      const sessionList = conversationList(sessionsRoot, { conversations: sessions, selected: 0, archived: false });
+      sessionsRoot.addEventListener("atelier:conversation-open", (event) => sessionList.update({ selected: event.detail.index }));
+      sessionsRoot.addEventListener("atelier:conversation-archived", (event) => sessionList.update({ archived: event.detail.archived }));
+      // What the running turn is doing, its plan and what it changed.
+      const strip = document.getElementById("activity");
+      const planSteps = (running) => [
+        { label: "Reproduce the failure", state: "done" },
+        { label: "Find the cause", state: "done" },
+        { label: "Fix the start-up race", state: "done" },
+        { label: "Run the full test suite", detail: running ? "cargo test --workspace" : "Waiting for your approval", state: running === "done" ? "done" : "running" },
+        { label: "Push the branch", state: "pending" },
+      ];
+      const plan = document.getElementById("plan");
+      planView(plan, { steps: planSteps(false) });
+      changedFiles(document.getElementById("changes"), {
+        files: [
+          { path: "engine/src/transport.rs", added: 9, removed: 1 },
+          { path: "engine/tests/playback.rs", added: 4, removed: 6 },
+          { path: "engine/src/error.rs", kind: "A", added: 3, removed: 0 },
+        ],
+        actions: [Object.assign(document.createElement("button"), { className: "at-button at-button--ghost at-button--sm", textContent: "Keep all" })],
+      });
+      const turnStarted = Date.now() - 47000;
+      let phase = "approval";
+      const drawActivity = () => {
+        if (!phase) return strip.replaceChildren();
+        activity(strip, {
+          phase,
+          detail: phase === "approval" ? "Run the workspace tests?" : phase === "tool" ? "cargo test --workspace" : "",
+          elapsed: (Date.now() - turnStarted) / 1000,
+          context: 0.38,
+        });
+      };
+      drawActivity();
+      setInterval(drawActivity, 1000);
+      document.getElementById("chat").addEventListener("atelier:decided", (event) => {
+        if (event.detail.decision === "deny") {
+          phase = null;
+          drawActivity();
+          return reply("Understood. I will leave the tests for you to run.");
+        }
+        phase = "tool";
+        drawActivity();
+        planView(plan, { steps: planSteps(true) });
+        const run = conversation.push({ kind: "tool", name: "bash", summary: "Running the workspace tests", state: "running", icon: "code" });
+        setTimeout(async () => {
+          conversation.setToolState(run, "succeeded");
+          phase = null;
+          drawActivity();
+          planView(plan, { steps: planSteps("done") });
+          await reply("All 2,412 tests pass, including 50 runs of the playback test.");
+          if (permission.mode === "bypass") return;
+          // Pushing leaves the machine, so the mock agent asks in a dialog.
+          const push = await approvalDialog({
+            title: "Push claude/fix-playback to origin?",
+            body: "Publishes 2 commits to GitHub. Pushing can be undone only by a force-push.",
+            command: "git push origin claude/fix-playback",
+            allowLabel: "Push",
+            offerAlways: true,
+          });
+          if (push === "deny") conversation.push({ kind: "status", text: "Push denied" });
+          else conversation.push({ kind: "tool", name: "bash", summary: "Pushed claude/fix-playback", state: "succeeded", icon: "code" });
+        }, 1200);
+      });
+
+      // The components page's dialogs and permission pickers.
+      const answer = document.getElementById("dialog-answer");
+      const approve = async (reviewing) => {
+        const decision = await approvalDialog({
+          title: "Render the mix to disk?",
+          body: "Writes mixdown.wav (about 60 MB) next to the project. Nothing is replaced.",
+          command: "auris render --mix --out mixdown.wav",
+          allowLabel: "Render",
+          offerAlways: true,
+          reviewing,
+        });
+        answer.textContent = `Answered: ${decision}`;
+      };
+      document.getElementById("open-approval").addEventListener("click", () => approve(false));
+      document.getElementById("open-reviewing").addEventListener("click", () => approve(true));
+      document.getElementById("open-delete").addEventListener("click", async () => {
+        const value = await openDialog({
+          title: "Delete \u201cVerse 2\u201d?",
+          body: "The clip and its 48 notes are removed from Piano. Undo brings them back.",
+          icon: "trash",
+          tone: "danger",
+          actions: [
+            { label: "Cancel", value: "cancel", focus: true },
+            { label: "Delete", value: "delete", variant: "danger" },
+          ],
+        });
+        answer.textContent = `Answered: ${value ?? "dismissed"}`;
+      });
+      permissionPicker(document.getElementById("permission-sample"));
+      // The node canvas, wired as the gpui node_editor's tail end.
+      const graphRoot = document.getElementById("graph");
+      const graph = nodeCanvas(graphRoot, {
+        portTypes: ["Model", "Conditioning", "Latent", "Audio", "Value"],
+        nodes: [
+          { title: "Sampler", icon: "brain", x: 0, y: 10, width: 220, inputs: [{ name: "Model", kind: 0 }, { name: "Positive", kind: 1 }, { name: "Latent", kind: 2 }], outputs: [{ name: "Latent", kind: 2 }], fields: [{ type: "number", name: "Steps", value: "30", fraction: 0.3 }, { type: "choice", name: "Sampler", value: "DPM++ 2M" }], comments: ["Try 40 steps for the outro\nKeep the seed for v2"], state: "done", seconds: 4.2 },
+          { title: "Decode audio", icon: "waveform", x: 270, y: 10, inputs: [{ name: "Latent", kind: 2 }], outputs: [{ name: "Audio", kind: 3 }], state: "running", progress: 0.45 },
+          { title: "Loudness normalize", icon: "waveform", x: 270, y: 150, inputs: [{ name: "Audio", kind: 3 }], outputs: [{ name: "Audio", kind: 3 }], fields: [{ type: "number", name: "Target", value: "−14 LUFS", fraction: 0.6 }], byAgent: true },
+          { title: "Save audio", icon: "music", x: 520, y: 60, inputs: [{ name: "Audio", kind: 3 }], fields: [{ type: "text", name: "File name", value: "pad-textures-{n}.wav" }] },
+        ],
+        wires: [
+          { from: 0, output: 0, to: 1, input: 0 },
+          { from: 1, output: 0, to: 2, input: 0 },
+          { from: 2, output: 0, to: 3, input: 0 },
+        ],
+      });
+      // A task graph, as an agent orchestrator draws one: each step waits for every step wired
+      // into its "After" input.
+      const step = (title, x, y, state, extra = {}) => ({ title, x, y, width: 180, inputs: [{ name: "After", kind: 0, many: true }], outputs: [{ name: "Then", kind: 0 }], state, ...extra });
+      nodeCanvas(document.getElementById("task-graph"), {
+        portTypes: ["Step"],
+        nodes: [
+          { ...step("Plan the change", 0, 70, "done", { seconds: 12.4 }), inputs: [] },
+          step("Write the tests", 230, 0, "needs-answer"),
+          step("Update the docs", 230, 260, "working"),
+          step("Implement", 230, 130, "needs-choice"),
+          { ...step("Review", 460, 130, "queued"), outputs: [] },
+        ],
+        wires: [
+          { from: 0, output: 0, to: 1, input: 0 },
+          { from: 0, output: 0, to: 2, input: 0 },
+          { from: 0, output: 0, to: 3, input: 0 },
+          { from: 1, output: 0, to: 4, input: 0 },
+          { from: 2, output: 0, to: 4, input: 0 },
+          { from: 3, output: 0, to: 4, input: 0 },
+        ],
+      });
+      // A note on a node is edited where it is drawn.
+      graphRoot.addEventListener("atelier:node-comment", ({ detail: { id, index, target } }) => {
+        const comments = [...graph.nodes().find((node) => node.id === id).comments];
+        inlineEdit(target, {
+          value: comments[index],
+          multiline: true,
+          allowEmpty: true,
+          onCommit: (text) => {
+            if (text.trim()) comments[index] = text.trim();
+            else comments.splice(index, 1);
+            graph.update(id, { comments });
+            document.getElementById("graph-event").textContent = `node-comment: ${id} #${index} edited`;
+          },
+        });
+      });
+      for (const name of ["node-select", "node-move", "node-connect", "node-disconnect", "node-remove", "node-keep", "node-undo"]) {
+        graphRoot.addEventListener(`atelier:${name}`, (event) => (document.getElementById("graph-event").textContent = `${name}: ${JSON.stringify(event.detail)}`));
+      }
+      // Preferences: pages of grouped settings, a search over them, and a keyboard page.
+      const html = (markup) => {
+        const holder = document.createElement("div");
+        holder.innerHTML = markup.trim();
+        return holder.firstElementChild;
+      };
+      const toggle = (on) => () => html(`<label class="at-switch"><input type="checkbox" role="switch"${on ? " checked" : ""} /></label>`);
+      const choose = (...options) => () => html(`<select class="at-select">${options.map((option) => `<option>${option}</option>`).join("")}</select>`);
+      const shortcuts = [
+        { title: "Transport", bindings: [{ label: "Play or pause", keys: ["Space"] }, { label: "Record", keys: ["R"], changed: true }, { label: "Return to start", keys: ["Home", "⌘←"] }] },
+        { title: "Assistant", bindings: [{ label: "Focus the composer", keys: ["⌘L"] }, { label: "Stop the reply", keys: ["Esc"], scope: "While answering" }, { label: "New conversation", keys: [] }] },
+      ];
+      const defaults = shortcuts.map((group) => group.bindings.map((binding) => [...binding.keys]));
+      const rows = () => shortcuts.flatMap((group) => group.bindings);
+      const keysRoot = document.createElement("div");
+      const keyList = keybindings(keysRoot, { groups: shortcuts });
+      const reflow = () => {
+        const all = rows();
+        const flat = defaults.flat();
+        all.forEach((binding, index) => {
+          binding.changed = JSON.stringify(binding.keys) !== JSON.stringify(flat[index]);
+          const other = all.find((candidate) => candidate !== binding && candidate.keys.some((key) => binding.keys.includes(key)));
+          binding.conflict = other ? other.label : undefined;
+        });
+        keyList.update(shortcuts);
+      };
+      const say = (text) => (document.getElementById("prefs-event").textContent = text);
+      keysRoot.addEventListener("atelier:keybinding", ({ detail: { row, slot, key } }) => {
+        if (key === null) return say("Recording cancelled.");
+        rows()[row].keys[slot] = key;
+        reflow();
+        say(`${rows()[row].label} now runs on ${key}.`);
+      });
+      keysRoot.addEventListener("atelier:keybinding-remove", ({ detail: { row, slot } }) => {
+        rows()[row].keys.splice(slot, 1);
+        reflow();
+      });
+      keysRoot.addEventListener("atelier:keybinding-reset", ({ detail: { row } }) => {
+        rows()[row].keys = [...defaults.flat()[row]];
+        reflow();
+      });
+      preferences(document.getElementById("prefs"), {
+        pages: [
+          {
+            title: "General",
+            icon: "settings",
+            description: "How the studio starts and looks.",
+            groups: [
+              { title: "Startup", settings: [{ label: "Open the last project", beside: true, control: toggle(true) }, { label: "Check for updates", description: "Once a day, in the background.", beside: true, control: toggle(true), keywords: ["version"] }] },
+              { title: "Appearance", settings: [{ label: "Language", control: choose("English", "日本語") }, { label: "Reduce motion", description: "Backdrops hold still and panels stop sliding.", beside: true, control: toggle(false), keywords: ["animation"] }] },
+            ],
+          },
+          {
+            title: "Audio",
+            icon: "mic",
+            description: "Devices and recording.",
+            groups: [
+              { title: "Devices", settings: [{ label: "Microphone", control: choose("Built-in microphone", "USB interface"), keywords: ["input"] }, { label: "Sample rate", control: choose("48 kHz", "44.1 kHz", "96 kHz") }] },
+              { title: "Recording", settings: [{ label: "Input monitoring", beside: true, control: toggle(true) }, { label: "Count-in", description: "One bar before recording starts.", beside: true, control: toggle(false), keywords: ["metronome"] }] },
+            ],
+          },
+          {
+            title: "Assistant",
+            icon: "brain",
+            groups: [{ title: "Replies", settings: [{ label: "Model", control: choose("Claude Opus 5.5", "Claude Sonnet 5.5", "Qwen 4 Coder (local)") }, { label: "Ask before changing files", beside: true, control: toggle(true), keywords: ["permission", "approval"] }] }],
+          },
+          { title: "Keyboard", icon: "keyboard", description: "Press a shortcut to record a new one; Esc cancels.", keywords: ["shortcuts", "keys"], content: keysRoot },
+        ],
+        actions: [() => html(`<button class="at-button">Reset all</button>`), () => html(`<button class="at-button at-button--primary">Done</button>`)],
+      });
+      document.getElementById("prefs").addEventListener("atelier:page", ({ detail }) => say(`Opened page ${detail.index}.`));
+      reflow();
+      permissionPicker(document.getElementById("permission-bypass"), { mode: "bypass" });
+      const draft = document.getElementById("draft");
+      const fitDraft = growLines(draft, { minLines: 2, maxLines: 8 });
+      const send = () => {
+        const text = draft.value.trim();
+        if (!text) return;
+        conversation.jumpToLatest();
+        conversation.push({ kind: "user", text });
+        draft.value = "";
+        fitDraft();
+        reply("This page has no model behind it, so this is where the answer would stream in.");
+      };
+      draft.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey && !event.isComposing) send(), event.preventDefault();
+      });
+      document.getElementById("send").addEventListener("click", send);
 
       const categories = document.getElementById("categories");
       for (let index = 0; index < 8; index++) {
@@ -344,5 +1019,6 @@ assertion `left == right` failed
       window.atelierBackdrop = backdrop;
       document.body.dataset.ready = backdrop ? "webgpu" : "css";
     </script>
+    <script type="module" src="./showcase-parts.js"></script>
   </body>
 </html>

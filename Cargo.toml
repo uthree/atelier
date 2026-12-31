@@ -1,16 +1,52 @@
 [package]
 name = "atelier"
 description = "A design language and component kit for gpui creator tools with built-in AI agent surfaces"
-version = "0.2.0"
+version = "0.4.0"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.95"
+repository = "https://github.com/uthree/atelier"
+readme = "README.md"
+keywords = ["gpui", "design-system", "ui", "components", "agent"]
+categories = ["gui"]
+
+# The repository is a workspace: the gpui kit is the root package, and the crates beside it hold
+# what is not UI. Plain `cargo test` and `cargo clippy` cover all of them.
+[workspace]
+members = ["crates/*"]
+default-members = [".", "crates/*"]
+
+# Applications depend on a tagged release from git; see "Install" in README.md.
+[features]
+default = ["gpu"]
+# Shades the liquid metal, the ambient backdrops and the 3-D plots on the crate's own wgpu device.
+# Without it they draw on the CPU, as they do on a machine with no GPU, and wgpu is not built.
+gpu = ["dep:wgpu", "dep:pollster"]
+# Kept as a no-op under gpui-pre: `runtime_shaders` now lives on `gpui-pre-platform`.
+runtime-shaders = []
+# Runs coding-agent CLIs (Claude Code, Codex, OpenCode, Antigravity) through `atelier-agents` and
+# shows them in a `ChatView`: `agent::AgentConnection` and `agent::AgentFeed`.
+agents = ["dep:atelier-agents", "dep:futures", "dep:serde_json"]
+# Embeds an interactive PTY terminal emulator (`alacritty_terminal` + `portable-pty`) inside gpui
+# views: `terminal::PtySession` and `terminal::TerminalView`.
+terminal = ["dep:alacritty_terminal", "dep:portable-pty"]
 
 # Pinned to the snapshot Auris Studio builds against, so both can share one gpui in a workspace.
 # gpui-pre is the Zed snapshot gpui-component's author publishes; the crate is still `gpui`.
 [dependencies]
+atelier-tokens = { path = "crates/atelier-tokens", version = "0.4.0" }
 gpui = { package = "gpui-pre", version = "=0.3.10" }
 unicode-segmentation = "1.10"
+# `Markdown` reads CommonMark with GitHub's tables, task lists and strikethrough. No HTML output.
+pulldown-cmark = { version = "0.13", default-features = false }
+atelier-agents = { path = "crates/atelier-agents", version = "0.4.0", optional = true }
+# Optional embedded PTY terminal emulator for running interactive coding-agent CLIs inside panels.
+alacritty_terminal = { version = "0.25.1", optional = true }
+portable-pty = { version = "0.9", optional = true }
+# Carries an agent's events from its session thread to the UI thread; gpui already builds it.
+futures = { version = "0.3", optional = true, default-features = false, features = ["std"] }
+# Reads a tool call's input for its one-line summary.
+serde_json = { version = "1.0", optional = true }
 # The welcome-screen backdrops and the 3-D plots hand gpui their frames as images, in gpui's own
 # image type.
 image = { version = "0.25", default-features = false }
@@ -18,8 +54,8 @@ image = { version = "0.25", default-features = false }
 # and read them back. wgpu 25 shares naga with gpui's renderer.
 # On Windows, Cargo.lock keeps gpu-allocator on windows 0.58 to match wgpu-hal; if a fresh lock
 # moves it to 0.57 (gpui's sysinfo uses that), `cargo update -p gpu-allocator` puts it back.
-wgpu = "25"
-pollster = "0.4"
+wgpu = { version = "25", optional = true }
+pollster = { version = "0.4", optional = true }
 
 # `set_window_background` reaches the window's `NSVisualEffectView` through the handle gpui hands
 # out, to pick a material that still blurs on macOS 26 and later.
@@ -45,3 +81,12 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+[[test]]
+name = "agent_runner"
+required-features = ["agents"]
+
+
+[[example]]
+name = "agent_cli"
+required-features = ["agents"]

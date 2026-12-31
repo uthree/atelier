@@ -7,12 +7,13 @@
 //! reports what the last action did. The `preferences` example builds one.
 
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use crate::display::Tone;
 use crate::icon::{Icon, IconName};
+use crate::strings::ActiveStrings;
 use crate::text::{Label, TextColor, TextSize};
 use crate::theme::ActiveTheme;
 
@@ -394,5 +395,115 @@ impl RenderOnce for StatusBar {
             }))
             .when(!has_message, |bar| bar.child(div().flex_1()))
             .children(self.trailing)
+    }
+}
+
+type BannerDismiss = Box<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// A strip across the top of a window or a panel that stays until what it says stops being so:
+/// "Playing “Chorus lift” in place of the song", "2 parts have no sound: the SoundFont
+/// Strings.sf2 is missing". Where the [`StatusBar`] reports something that just happened and the
+/// next message replaces it, a banner holds a state the person should keep in mind, and offers
+/// the way out of it.
+///
+/// A tone other than neutral carries its mark, so the state is not colour alone. Keep it to one
+/// line and one or two actions; anything the person must answer before going on is a
+/// [`crate::Dialog`].
+#[derive(IntoElement)]
+pub struct Banner {
+    id: ElementId,
+    message: SharedString,
+    tone: Tone,
+    icon: Option<IconName>,
+    actions: Vec<AnyElement>,
+    on_dismiss: Option<BannerDismiss>,
+}
+
+impl Banner {
+    /// A banner saying `message`.
+    pub fn new(id: impl Into<ElementId>, message: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            message: message.into(),
+            tone: Tone::Neutral,
+            icon: None,
+            actions: Vec::new(),
+            on_dismiss: None,
+        }
+    }
+
+    /// The banner's tone: [`Tone::Accent`] for a mode the person chose, [`Tone::Warning`] for
+    /// something missing, [`Tone::Danger`] for a loss.
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+
+    /// An icon in place of the tone's own mark.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// A small button at the trailing end: the way out of the state ("Back to the song").
+    pub fn action(mut self, action: impl IntoElement) -> Self {
+        self.actions.push(action.into_any_element());
+        self
+    }
+
+    /// Show a close button and call this on it, for a banner the person may put away.
+    pub fn on_dismiss(
+        mut self,
+        handler: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_dismiss = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for Banner {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let colors = &theme.colors;
+        let (color, wash) = self.tone.colors(theme);
+        let mark = self.icon.or(match self.tone {
+            Tone::Neutral | Tone::Accent => None,
+            Tone::Success => Some(IconName::Check),
+            Tone::Warning | Tone::Danger => Some(IconName::Alert),
+            Tone::Agent => Some(IconName::Sparkles),
+        });
+        let close = self.on_dismiss.map(|handler| {
+            crate::Button::icon_only((self.id.clone(), "dismiss"), IconName::Close)
+                .variant(crate::ButtonVariant::Ghost)
+                .size(crate::ControlSize::Small)
+                .tooltip(cx.strings().dismiss.clone())
+                .on_click(handler)
+        });
+        crate::focus::selector(div().id(self.id.clone()), &self.id)
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme.spacing.sm)
+            .w_full()
+            .min_h(theme.density.control_md + theme.spacing.sm)
+            .px(theme.spacing.md)
+            .py(theme.spacing.xs)
+            .bg(wash)
+            .border_b_1()
+            .border_color(colors.border)
+            .text_size(theme.typography.size_sm)
+            .children(mark.map(|mark| Icon::new(mark).size(px(14.)).color(color)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_color(match self.tone {
+                        Tone::Neutral => colors.text,
+                        _ => color,
+                    })
+                    .child(self.message),
+            )
+            .children(self.actions)
+            .children(close)
     }
 }

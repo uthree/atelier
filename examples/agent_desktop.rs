@@ -5,26 +5,29 @@
 //!
 //! ```text
 //! cargo run --example agent_desktop -- [--direction glass|studio|mono] [--appearance dark|light]
-//!     [--draft "いい感じ :thi"]
+//!     [--draft "いい感じ :thi"] [--permission ask|plan|bypass] [--push-request]
+//!     [--activity tool|thinking|compacting] [--ask single|multiple] [--queue]
+//!     [--search "piano"] [--short]
 //! ```
 
 mod common;
 
 use atelier::agent::{
-    AgentStatus, ApprovalCard, AssistantMessage, CodeBlock, Composer, ContextChip, ConversationRow,
-    DiffBlock, DiffLine, ReasoningBlock, ToolCall, ToolGroup, ToolState, UsageLimit, UsageMeter,
-    UserMessage,
+    AgentActivity, AgentPhase, AgentStatus, ApprovalDialog, ChangeKind, ChangedFiles, ChatEntry,
+    ChatEvent, ChatView, Choice, CodeBlock, Composer, ContextChip, Conversation, ConversationList,
+    Decision, DiffBlock, DiffLine, FileChange, MessageQueue, PermissionMode, PermissionPicker,
+    PlanView, ToolState, UsageLimit, UsageMeter,
 };
 use atelier::emoji::{self, EmojiMatch};
 use atelier::{
-    ActiveTheme, Appearance, Avatar, Badge, Button, ControlSize, Direction, Divider, Edge,
-    FocusNext, IconName, Label, ListItem, MenuItem, Popover, ProviderLogo, Sidebar, StepList,
+    ActiveStrings, ActiveTheme, Appearance, Avatar, Badge, Button, ControlSize, Direction, Divider,
+    Edge, FocusNext, IconName, Label, MenuItem, Popover, ProviderLogo, Sidebar, StepList,
     StepState, Tabs, TaskProgress, TextColor, TextField, TextSize, TitleBar, Tone, WindowFrame,
 };
 use common::Themed;
 use gpui::{
-    Context, FocusHandle, IntoElement, KeyDownEvent, ParentElement, Render, ScrollHandle, Styled,
-    Window, div, prelude::*, px,
+    Context, Entity, FocusHandle, IntoElement, KeyDownEvent, ParentElement, Render, Styled, Window,
+    div, prelude::*, px,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -32,8 +35,6 @@ struct AgentDesktop {
     choice: (Direction, Appearance),
     session: usize,
     pane_tab: usize,
-    reasoning_open: bool,
-    tool_open: bool,
     /// What is typed in the composer. The caret stays at its end: this is a stand-in for the
     /// application's own text input, without selection or an input method.
     draft: String,
@@ -41,13 +42,25 @@ struct AgentDesktop {
     emoji_selected: usize,
     /// Escape closed the suggestions; typing opens them again.
     emoji_dismissed: bool,
-    sent: Vec<String>,
     input: FocusHandle,
-    transcript_scroll: ScrollHandle,
+    /// The conversation: its entries, open rows and scrolling.
+    chat: Entity<ChatView>,
     /// Focus the composer on the first frame.
     autofocus: bool,
     model: usize,
     model_menu: bool,
+    /// How much the agent may do before asking.
+    permission: PermissionMode,
+    /// The mock agent asked to push the branch and waits for the dialog's answer.
+    push_request: bool,
+    /// What the running turn is doing, or `None` once it has ended.
+    activity: Option<AgentPhase>,
+    /// Messages sent while the turn runs, waiting for it to end.
+    queue: Vec<String>,
+    queue_paused: bool,
+    /// The sidebar's search text and whether it shows archived sessions.
+    session_query: String,
+    archived: bool,
 }
 
 impl Themed for AgentDesktop {
@@ -56,21 +69,44 @@ impl Themed for AgentDesktop {
     }
 }
 
-const SESSIONS: [(&str, &str, AgentStatus); 6] = [
+/// The sessions in the sidebar: title, when, state, and the start of the last message.
+const SESSIONS: [(&str, &str, AgentStatus, &str); 6] = [
     (
         "Fix flaky playback test",
         "now",
         AgentStatus::AwaitingApproval,
+        "Run `cargo test --workspace`?",
     ),
-    ("Add stems export to CLI", "4 min", AgentStatus::Running),
-    ("Port mixer graph to Atelier", "11:20", AgentStatus::Idle),
-    ("Profile physical piano", "09:05", AgentStatus::Idle),
     (
-        "Update VOICEVOX pronunciation",
+        "Add stems export to CLI",
+        "4 min",
+        AgentStatus::Running,
+        "Writing the --stems flag and its help text",
+    ),
+    (
+        "Port mixer graph to Atelier",
+        "11:20",
+        AgentStatus::Idle,
+        "The canvas now draws wires with NodeCanvas.",
+    ),
+    (
+        "Profile physical piano",
+        "09:05",
+        AgentStatus::Idle,
+        "Most of the time goes to the soundboard filter.",
+    ),
+    (
+        "",
         "Yesterday",
         AgentStatus::Idle,
+        "How do I add a word to the VOICEVOX dictionary?",
     ),
-    ("Review CLAP host PR", "Yesterday", AgentStatus::Idle),
+    (
+        "Review CLAP host PR",
+        "Yesterday",
+        AgentStatus::Idle,
+        "Two comments on the parameter flush order.",
+    ),
 ];
 
 /// The models on offer, grouped by provider in the picker.
@@ -111,6 +147,9 @@ impl AgentDesktop {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.model = index;
                         this.model_menu = false;
+                        this.chat.update(cx, |chat, cx| {
+                            chat.set_logo(Some(MODELS[index].1.into()), cx)
+                        });
                         cx.notify();
                     })),
             );
@@ -138,11 +177,14 @@ impl AgentDesktop {
         }
     }
 
-    fn send(&mut self) {
+    fn send(&mut self, cx: &mut Context<Self>) {
         let text = emoji::replace_shortcodes(self.draft.trim());
         if !text.is_empty() {
-            self.sent.push(text);
-            self.transcript_scroll.scroll_to_bottom();
+            self.chat.update(cx, |chat, cx| {
+                // Sending is a request to see the answer: back to the end.
+                chat.jump_to_latest(cx);
+                chat.push(ChatEntry::user(text), cx);
+            });
         }
         self.draft.clear();
         self.emoji_selected = 0;
@@ -162,7 +204,7 @@ impl AgentDesktop {
             "down" if open => self.emoji_selected = (self.emoji_selected + 1) % count,
             "enter" if open => self.accept_emoji(self.emoji_selected),
             "escape" if open => self.emoji_dismissed = true,
-            "enter" => self.send(),
+            "enter" => self.send(cx),
             "backspace" => {
                 if let Some((at, _)) = self.draft.grapheme_indices(true).next_back() {
                     self.draft.truncate(at);
@@ -193,49 +235,41 @@ impl AgentDesktop {
 
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
-        let section = |label: &'static str| {
-            div()
-                .px(theme.spacing.sm)
-                .pt(theme.spacing.md)
-                .pb(theme.spacing.xs)
-                .child(Label::caption(label))
-        };
-        let row = |index: usize, cx: &Context<Self>| {
-            let (title, time, status) = SESSIONS[index];
-            ConversationRow::new(("session", index), title, time)
+        let conversations = SESSIONS.iter().map(|&(title, when, status, preview)| {
+            Conversation::new(title)
+                .when(when)
                 .status(status)
-                .selected(index == self.session)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.session = index;
-                    cx.notify();
-                }))
-        };
+                .preview(preview)
+        });
         Sidebar::new(Edge::Left)
-            .w(px(272.))
-            .p(theme.spacing.sm)
-            .gap(theme.spacing.xxs)
+            .w(px(288.))
             .child(
-                Button::new("new-session", "New session")
-                    .icon(IconName::Plus)
-                    .full_width(),
+                ConversationList::new("sessions")
+                    .conversations(conversations)
+                    .selected(Some(self.session))
+                    .search(
+                        self.session_query.clone(),
+                        TextField::new()
+                            .icon(IconName::Search)
+                            .placeholder(cx.strings().search_conversations.clone())
+                            .when(!self.session_query.is_empty(), |field| {
+                                field.value(self.session_query.clone())
+                            }),
+                    )
+                    .archived(
+                        self.archived,
+                        cx.listener(|this, archived: &bool, _, cx| {
+                            this.archived = *archived;
+                            cx.notify();
+                        }),
+                    )
+                    .on_new(|_, _| {})
+                    .on_open(cx.listener(|this, index: &usize, _, cx| {
+                        this.session = *index;
+                        cx.notify();
+                    }))
+                    .on_more(|_, _, _, _| {}),
             )
-            .child(
-                div().pt(theme.spacing.sm).child(
-                    TextField::new()
-                        .icon(IconName::Search)
-                        .placeholder("Search sessions"),
-                ),
-            )
-            .child(section("Running"))
-            .child(row(0, cx))
-            .child(row(1, cx))
-            .child(section("Today"))
-            .child(row(2, cx))
-            .child(row(3, cx))
-            .child(section("Yesterday"))
-            .child(row(4, cx))
-            .child(row(5, cx))
-            .child(div().flex_1())
             .child(
                 div()
                     .flex()
@@ -261,66 +295,41 @@ impl AgentDesktop {
             )
     }
 
-    fn transcript(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let theme = cx.theme();
-        let entries = div()
-            .flex()
-            .flex_col()
-            .gap(theme.spacing.lg)
-            .w_full()
-            .max_w(px(780.))
-            .child(
-                UserMessage::new(
-                    "The playback test fails about one run in ten on Windows. Find out why and fix it.",
-                )
-                .id("m1")
-                .attachment(ContextChip::new("ctx-test", IconName::File, "engine/tests/playback.rs")),
+    /// The conversation so far, as the session's entries. The diff, the plan and the code
+    /// output are rows the app draws itself.
+    fn conversation(model: usize, ask: Option<bool>) -> Vec<ChatEntry> {
+        let mut entries = vec![
+            ChatEntry::user(
+                "The playback test fails about one run in ten on Windows. Find out why and fix it.",
             )
-            .child(
-                ReasoningBlock::new(
-                    "reasoning",
-                    "Thought for 9 s",
-                    "One in ten points at a race rather than a logic error. The test starts the transport and reads the position straight away; if the audio thread has not taken the first block yet, the position is still zero.",
-                )
-                .open(self.reasoning_open)
-                .on_toggle(cx.listener(|this, _, _, cx| {
-                    this.reasoning_open = !this.reasoning_open;
-                    cx.notify();
-                })),
-            )
-            .child(
-                ToolGroup::new("Used 4 tools")
-                    .call(
-                        ToolCall::new("t1", "bash", "Ran the test 50 times", ToolState::Succeeded)
-                            .icon(IconName::Code)
-                            .detail("$ for i in $(seq 50); do cargo test -p auris-engine playback; done\n→ 6 failures in 50 runs")
-                            .open(self.tool_open)
-                            .on_toggle(cx.listener(|this, _, _, cx| {
-                                this.tool_open = !this.tool_open;
-                                cx.notify();
-                            })),
-                    )
-                    .call(ToolCall::new("t2", "read", "Read engine/src/transport.rs", ToolState::Succeeded).icon(IconName::Eye))
-                    .call(ToolCall::new("t3", "grep", "Searched for position()", ToolState::Succeeded).icon(IconName::Search))
-                    .call(ToolCall::new("t4", "edit", "Edited engine/src/transport.rs", ToolState::Succeeded).icon(IconName::File)),
-            )
-            .child(
+            .attachment("engine/tests/playback.rs"),
+            ChatEntry::reasoning(
+                "Thought for 9 s",
+                "One in ten points at a race rather than a logic error. The test starts the transport and reads the position straight away; if the audio thread has not taken the first block yet, the position is still zero.",
+            ),
+            ChatEntry::tool("bash", "Ran the test 50 times", ToolState::Succeeded)
+                .icon(IconName::Code)
+                .detail("$ for i in $(seq 50); do cargo test -p auris-engine playback; done\n→ 6 failures in 50 runs"),
+            ChatEntry::tool("read", "Read engine/src/transport.rs", ToolState::Succeeded)
+                .icon(IconName::Eye),
+            ChatEntry::tool("grep", "Searched for position()", ToolState::Succeeded)
+                .icon(IconName::Search),
+            ChatEntry::tool("edit", "Edited engine/src/transport.rs", ToolState::Succeeded)
+                .icon(IconName::File),
+            ChatEntry::custom(|_, _| {
                 CodeBlock::new(
                     "output",
                     "test playback::starts_from_zero ... FAILED\n\nassertion `left == right` failed\n  left: 0\n right: 512\n\nfailures: 1 of 50 runs",
                 )
                 .title("cargo test -p auris-engine playback")
-                .copyable(),
+                .copyable()
+                .into_any_element()
+            }),
+            ChatEntry::assistant(
+                "Found it. `play()` returns **before** the audio thread has taken its first block, so a position read right after it can still be zero.\n\n| Platform | Runs | Failures |\n|---|---|---|\n| Windows | 50 | 6 |\n| macOS | 50 | 0 |\n\nThe fix makes `play()` wait for the first block to be acknowledged, with a timeout so a stalled device cannot hang the UI:\n\n1. Send `Command::Play`\n2. Wait up to *250 ms* for the acknowledgement\n3. Report `DeviceStalled` otherwise ([why a timeout](https://docs.rs/crossbeam-channel))",
             )
-            .child(
-                AssistantMessage::new(
-                    "Found it. `play()` returns before the audio thread has taken its first block, so a position read right after it can still be zero.\n\nThe fix makes `play()` wait for the first block to be acknowledged, with a timeout so a stalled device cannot hang the UI:",
-                )
-                .id("m2")
-                .logo(MODELS[self.model].1)
-                .meta(format!("{} · 41 s", MODELS[self.model].0)),
-            )
-            .child(
+            .meta(format!("{} · 41 s", MODELS[model].0)),
+            ChatEntry::custom(|_, _| {
                 DiffBlock::new("engine/src/transport.rs")
                     .lines([
                         DiffLine::Hunk("@@ -88,7 +88,11 @@ impl Transport".into()),
@@ -333,9 +342,10 @@ impl AgentDesktop {
                         DiffLine::Added(93, "            .map_err(|_| Error::DeviceStalled)".into()),
                         DiffLine::Context(94, "    }".into()),
                     ])
-                    .action(Button::new("open-file", "Open").size(ControlSize::Small).ghost()),
-            )
-            .child(
+                    .action(Button::new("open-file", "Open").size(ControlSize::Small).ghost())
+                    .into_any_element()
+            }),
+            ChatEntry::custom(|_, _| {
                 StepList::new("tasks")
                     .step("Reproduce the failure", StepState::Done)
                     .step("Find the cause", StepState::Done)
@@ -344,57 +354,108 @@ impl AgentDesktop {
                         "Run the full test suite",
                         "Waiting for your approval",
                         StepState::Running,
-                    ),
+                    )
+                    .into_any_element()
+            }),
+        ];
+        entries.push(match ask {
+            Some(false) => ChatEntry::choices(
+                "The same race is in the recorder. Fix it there too?",
+                [
+                    Choice::new("Fix both").detail("One change, two files"),
+                    Choice::new("Only playback").detail("Leave the recorder for a separate change"),
+                    Choice::new("Show me the recorder first"),
+                ],
+            ),
+            Some(true) => ChatEntry::choices(
+                "Which platforms should the test suite run on?",
+                ["Windows", "macOS", "Linux"],
             )
-            .child(
-                ApprovalCard::new("approve-tests", "Run `cargo test --workspace`?")
-                    .body("Runs about 2,400 tests. Nothing is written outside target/.")
-                    .allow_label("Run")
-                    .on_always(|_, _, _| {}),
-            )
-            .children(
-                self.sent
-                    .iter()
-                    .enumerate()
-                    .map(|(index, text)| UserMessage::new(text.clone()).id(("sent", index))),
+            .multiple(),
+            None => ChatEntry::approval("Run `cargo test --workspace`?")
+                .body("Runs about 2,400 tests. Nothing is written outside target/.")
+                .allow_label("Run")
+                .offer_always(),
+        });
+        entries
+    }
+
+    /// What the mock agent does with an approval: say what it would do next.
+    fn decided(&mut self, event: &ChatEvent, cx: &mut Context<Self>) {
+        let decision = match event {
+            ChatEvent::Decided { decision, .. } => decision,
+            // A real application opens the file; the mock says so in the transcript.
+            ChatEvent::OpenAttachment { attachment, .. } => {
+                let opened = format!("Opened {}", attachment.label);
+                self.chat.update(cx, |chat, cx| {
+                    chat.push(ChatEntry::status(opened), cx);
+                });
+                return;
+            }
+            ChatEvent::Chose { picked, .. } => {
+                let reply = format!(
+                    "Going with option {}.",
+                    picked
+                        .iter()
+                        .map(|index| (index + 1).to_string())
+                        .collect::<Vec<_>>()
+                        .join(" and ")
+                );
+                self.chat.update(cx, |chat, cx| {
+                    chat.push(ChatEntry::assistant(reply), cx);
+                });
+                return;
+            }
+        };
+        let reply = match decision {
+            Decision::Allow | Decision::AlwaysAllow => {
+                "Running the workspace tests now. I will report back when they finish."
+            }
+            Decision::Deny => "Understood. I will leave the tests for you to run.",
+        };
+        let model = self.model;
+        self.chat.update(cx, |chat, cx| {
+            chat.push(
+                ChatEntry::assistant(reply).meta(format!("{} · 2 s", MODELS[model].0)),
+                cx,
             );
-        div()
-            .id("transcript")
-            .flex()
-            .flex_col()
-            .items_center()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.transcript_scroll)
-            .px(theme.spacing.xl)
-            .py(theme.spacing.xl)
-            .child(entries)
+        });
+        // Once the tests may run, the mock agent also wants to push, and that leaves the
+        // machine, so it asks in a dialog rather than in the transcript.
+        if *decision != Decision::Deny && self.permission != PermissionMode::Bypass {
+            self.push_request = true;
+        }
+        self.activity = (*decision != Decision::Deny).then_some(AgentPhase::Tool);
+        cx.notify();
     }
 
     fn changes_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
-        let file = |index: usize, path: &'static str, added: u32, removed: u32| {
-            ListItem::new(("changed", index), path)
-                .icon(IconName::File)
-                .trailing(
-                    div()
-                        .flex()
-                        .gap(px(6.))
-                        .child(
-                            Label::new(format!("+{added}"))
-                                .size(TextSize::XSmall)
-                                .mono()
-                                .color(TextColor::Success),
-                        )
-                        .child(
-                            Label::new(format!("−{removed}"))
-                                .size(TextSize::XSmall)
-                                .mono()
-                                .color(TextColor::Danger),
-                        ),
-                )
-        };
+        let running = self.activity == Some(AgentPhase::Tool);
+        let plan = PlanView::new("plan")
+            .step("Reproduce the failure", StepState::Done)
+            .step("Find the cause", StepState::Done)
+            .step("Fix the start-up race", StepState::Done)
+            .step_with_detail(
+                "Run the full test suite",
+                if running {
+                    "cargo test --workspace"
+                } else {
+                    "Waiting for your approval"
+                },
+                StepState::Running,
+            )
+            .step("Push the branch", StepState::Pending);
+        let files = ChangedFiles::new("changed")
+            .file(FileChange::new("engine/src/transport.rs", 9, 1))
+            .file(FileChange::new("engine/tests/playback.rs", 4, 6))
+            .file(FileChange::new("engine/src/error.rs", 3, 0).kind(ChangeKind::Added))
+            .action(
+                Button::new("keep-all", "Keep all")
+                    .size(ControlSize::Small)
+                    .ghost(),
+            )
+            .on_open(|_, _, _| {});
         Sidebar::new(Edge::Right)
             .w(px(320.))
             .child(
@@ -420,19 +481,16 @@ impl AgentDesktop {
                     .flex_1()
                     .gap(theme.spacing.xxs)
                     .p(theme.spacing.sm)
+                    .child(plan)
+                    .child(div().h(theme.spacing.sm))
+                    .child(files)
                     .child(
                         div()
                             .flex()
-                            .items_center()
                             .px(theme.spacing.sm)
                             .py(theme.spacing.xs)
-                            .child(Label::caption("3 files changed"))
-                            .child(div().flex_1())
                             .child(Badge::new("claude/fix-playback").icon(IconName::Code)),
                     )
-                    .child(file(0, "engine/src/transport.rs", 9, 1))
-                    .child(file(1, "engine/tests/playback.rs", 4, 6))
-                    .child(file(2, "engine/src/error.rs", 3, 0))
                     .child(div().h(theme.spacing.lg))
                     .child(
                         TaskProgress::new("tests", "Workspace tests")
@@ -471,7 +529,7 @@ impl Render for AgentDesktop {
         // to read.
         let sidebar = window.viewport_size().width >= px(SIDEBAR_MIN_WINDOW);
         let switch = common::theme_switch(self, cx);
-        let (title, _, status) = SESSIONS[self.session];
+        let (title, _, status, _) = SESSIONS[self.session];
         let (model, model_logo) = MODELS[self.model];
         let model_menu = self.model_menu.then(|| self.model_menu(cx));
         WindowFrame::new()
@@ -482,6 +540,7 @@ impl Render for AgentDesktop {
             .flex_col()
             .child(
                 TitleBar::new()
+                    .app_icon(common::app_icon("agent-desktop"))
                     .leading(
                         Button::icon_only("toggle-sidebar", IconName::SidebarLeft)
                             .tooltip("Hide sidebar"),
@@ -511,7 +570,17 @@ impl Render for AgentDesktop {
                             .flex_1()
                             .min_w_0()
                             .bg(theme.colors.surface)
-                            .child(self.transcript(cx))
+                            .child(self.chat.clone())
+                            .children(self.activity.map(|phase| {
+                                div().flex().justify_center().px(theme.spacing.xl).child(
+                                    div()
+                                        .w_full()
+                                        .max_w(px(780.))
+                                        .px(theme.spacing.sm)
+                                        .pb(theme.spacing.xs)
+                                        .child(self.activity_strip(phase)),
+                                )
+                            }))
                             .child(
                                 div()
                                     .flex()
@@ -523,6 +592,7 @@ impl Render for AgentDesktop {
                                             .relative()
                                             .w_full()
                                             .max_w(px(780.))
+                                            .child(self.waiting_messages(cx))
                                             .child(
                                                 Composer::new("composer")
                                                     .placeholder(
@@ -536,7 +606,7 @@ impl Render for AgentDesktop {
                                                         Composer::completions,
                                                     )
                                                     .on_send(cx.listener(|this, _, _, cx| {
-                                                        this.send();
+                                                        this.send(cx);
                                                         cx.notify();
                                                     }))
                                                     .context(
@@ -549,6 +619,18 @@ impl Render for AgentDesktop {
                                                     )
                                                     .model(model)
                                                     .model_logo(model_logo)
+                                                    .control(
+                                                        PermissionPicker::new(
+                                                            "permission",
+                                                            self.permission,
+                                                        )
+                                                        .on_select(cx.listener(
+                                                            |this, mode: &PermissionMode, _, cx| {
+                                                                this.permission = *mode;
+                                                                cx.notify();
+                                                            },
+                                                        )),
+                                                    )
                                                     .usage(
                                                         UsageMeter::new("usage")
                                                             .limit(
@@ -594,9 +676,13 @@ impl Render for AgentDesktop {
                     .border_t_1()
                     .border_color(theme.colors.border)
                     .child(
-                        Label::new("Auto mode")
+                        Label::new(self.permission.label(cx))
                             .size(TextSize::XSmall)
-                            .color(TextColor::Muted),
+                            .color(if self.permission.warns() {
+                                TextColor::Danger
+                            } else {
+                                TextColor::Muted
+                            }),
                     )
                     .child(
                         Label::new("Context 38 %")
@@ -606,6 +692,81 @@ impl Render for AgentDesktop {
                     .child(div().flex_1())
                     .child(Badge::new("1 waiting").tone(Tone::Warning).dot()),
             )
+            .children(self.push_dialog(cx))
+    }
+}
+
+impl AgentDesktop {
+    /// The messages waiting for the turn to end, between the transcript and the composer.
+    fn waiting_messages(&self, cx: &mut Context<Self>) -> MessageQueue {
+        MessageQueue::new("queue")
+            .messages(self.queue.iter().cloned())
+            .paused(self.queue_paused)
+            .editable(self.draft.is_empty())
+            .on_pause(cx.listener(|this, paused: &bool, _, cx| {
+                this.queue_paused = *paused;
+                cx.notify();
+            }))
+            .on_send_now(cx.listener(|this, index: &usize, _, cx| {
+                let text = this.queue.remove(*index);
+                this.chat.update(cx, |chat, cx| {
+                    chat.jump_to_latest(cx);
+                    chat.push(ChatEntry::user(text), cx);
+                });
+                cx.notify();
+            }))
+            .on_edit(cx.listener(|this, index: &usize, _, cx| {
+                this.draft = this.queue.remove(*index);
+                cx.notify();
+            }))
+            .on_remove(cx.listener(|this, index: &usize, _, cx| {
+                this.queue.remove(*index);
+                cx.notify();
+            }))
+    }
+
+    /// The running turn's line above the composer. The figures are fixed in this mock; an app
+    /// passes what its backend reports.
+    fn activity_strip(&self, phase: AgentPhase) -> AgentActivity {
+        let activity = AgentActivity::new("activity", phase)
+            .elapsed(std::time::Duration::from_secs(47))
+            .context(0.38);
+        match phase {
+            AgentPhase::Approval => activity.detail("Run `cargo test --workspace`?"),
+            AgentPhase::Tool => activity.detail("cargo test --workspace"),
+            AgentPhase::Writing | AgentPhase::Thinking => activity.tokens(1_240).rate(62.),
+            AgentPhase::Compacting => activity.progress(0.4).context(0.93),
+            _ => activity,
+        }
+    }
+
+    /// The mock agent's request to push, over the whole window until it is answered.
+    fn push_dialog(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        self.push_request.then(|| {
+            ApprovalDialog::new("push", "Push claude/fix-playback to origin?")
+                .body("Publishes 2 commits to GitHub. Pushing can be undone only by a force-push.")
+                .command("git push origin claude/fix-playback")
+                .allow_label("Push")
+                .offer_always()
+                .on_decide(cx.listener(|this, decision: &Decision, window, cx| {
+                    this.push_request = false;
+                    let reply = match decision {
+                        Decision::Deny => ChatEntry::status("Push denied"),
+                        _ => ChatEntry::tool(
+                            "bash",
+                            "Pushed claude/fix-playback",
+                            ToolState::Succeeded,
+                        )
+                        .icon(IconName::Code),
+                    };
+                    this.chat.update(cx, |chat, cx| {
+                        chat.push(reply, cx);
+                    });
+                    // Back to the composer, where the person was.
+                    window.focus(&this.input, cx);
+                    cx.notify();
+                }))
+        })
     }
 }
 
@@ -664,20 +825,81 @@ impl AgentDesktop {
 const SIDEBAR_MIN_WINDOW: f32 = 1080.;
 
 fn main() {
-    common::run("Agent", 1500., 940., |choice, cx| AgentDesktop {
-        choice,
-        session: 0,
-        pane_tab: 0,
-        reasoning_open: false,
-        tool_open: true,
-        draft: common::argument("--draft").unwrap_or_default(),
-        emoji_selected: 0,
-        emoji_dismissed: false,
-        sent: Vec::new(),
-        input: cx.focus_handle(),
-        transcript_scroll: ScrollHandle::new(),
-        autofocus: true,
-        model: 0,
-        model_menu: false,
+    common::run("Agent", 1500., 940., |choice, cx| {
+        let chat = cx.new(|_| {
+            ChatView::new("chat")
+                .reading_width(px(780.))
+                .open_attachments()
+        });
+        chat.update(cx, |chat, cx| {
+            let ask = common::argument("--ask").map(|kind| kind == "multiple");
+            chat.replace(AgentDesktop::conversation(0, ask), cx);
+            // `--short` keeps only what the two speakers said, to see an answer whole.
+            if std::env::args().any(|arg| arg == "--short") {
+                let rows: Vec<_> = chat
+                    .entries()
+                    .filter(|(_, entry)| {
+                        matches!(
+                            entry,
+                            ChatEntry::Tool { .. }
+                                | ChatEntry::Custom(_)
+                                | ChatEntry::Reasoning { .. }
+                        )
+                    })
+                    .map(|(id, _)| id)
+                    .collect();
+                for id in rows {
+                    chat.remove(id, cx);
+                }
+            }
+            chat.set_logo(Some(MODELS[0].1.into()), cx);
+            // The bash call starts open, to show what a tool row holds.
+            let bash = chat.entries().nth(2).map(|(id, _)| id);
+            if let Some(id) = bash {
+                chat.set_open(id, true, cx);
+            }
+        });
+        cx.subscribe(
+            &chat,
+            |this: &mut AgentDesktop, _, event: &ChatEvent, cx| this.decided(event, cx),
+        )
+        .detach();
+        AgentDesktop {
+            choice,
+            session: 0,
+            pane_tab: 0,
+            draft: common::argument("--draft").unwrap_or_default(),
+            emoji_selected: 0,
+            emoji_dismissed: false,
+            input: cx.focus_handle(),
+            chat,
+            autofocus: true,
+            model: 0,
+            model_menu: false,
+            permission: match common::argument("--permission").as_deref() {
+                Some("bypass") => PermissionMode::Bypass,
+                Some("plan") => PermissionMode::Plan,
+                _ => PermissionMode::Ask,
+            },
+            push_request: std::env::args().any(|arg| arg == "--push-request"),
+            activity: Some(match common::argument("--activity").as_deref() {
+                Some("tool") => AgentPhase::Tool,
+                Some("thinking") => AgentPhase::Thinking,
+                Some("writing") => AgentPhase::Writing,
+                Some("compacting") => AgentPhase::Compacting,
+                _ => AgentPhase::Approval,
+            }),
+            queue: if std::env::args().any(|arg| arg == "--queue") {
+                vec![
+                    "Also check the recorder for the same race".into(),
+                    "Then update the CHANGELOG\nunder Fixed".into(),
+                ]
+            } else {
+                Vec::new()
+            },
+            queue_paused: false,
+            session_query: common::argument("--search").unwrap_or_default(),
+            archived: false,
+        }
     });
 }

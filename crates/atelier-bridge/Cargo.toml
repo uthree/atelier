@@ -1,0 +1,19 @@
+[package]
+name = "atelier-bridge"
+description = "Loopback MCP live bridge, client presence tracking, and external coding-agent setup/launching"
+version = "0.4.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/uthree/atelier"
+keywords = ["mcp", "bridge", "agent", "codex", "claude"]
+
+# No UI and no async runtime: the loopback TCP server hands incoming requests over a standard
+# channel so GPUI foreground loops, tokio tasks, or CLI tools can drive it directly.
+[dependencies]
+getrandom = "0.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[dev-dependencies]
+tempfile = "3"

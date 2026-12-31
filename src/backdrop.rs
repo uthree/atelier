@@ -107,45 +107,6 @@ fn with_lightness(color: Hsla, l: f32) -> Hsla {
     Hsla { l, ..color }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::theme::{Appearance, Direction};
-    use gpui::Rgba;
-
-    fn chroma(color: Hsla) -> f32 {
-        let Rgba { r, g, b, .. } = color.into();
-        r.max(g).max(b) - r.min(g).min(b)
-    }
-
-    #[test]
-    fn the_theme_palette_is_the_theme() {
-        let theme = Theme::new(Direction::Glass, Appearance::Dark);
-        assert_eq!(BackdropPalette::Theme.metal(&theme), theme.colors.metal);
-        assert_eq!(BackdropPalette::Theme.hues(&theme)[3], theme.colors.accent);
-    }
-
-    #[test]
-    fn metal_in_a_palette_keeps_its_horizon_and_stays_metal() {
-        for direction in Direction::ALL {
-            let theme = Theme::new(direction, Appearance::Dark);
-            for palette in BackdropPalette::ALL {
-                let metal = palette.metal(&theme);
-                let horizon = metal[4].l;
-                assert!(metal.iter().all(|stop| stop.l >= horizon - 1e-4));
-                for (index, stop) in metal.iter().enumerate() {
-                    if index != 3 && index != 5 {
-                        assert!(
-                            chroma(*stop) <= 0.16,
-                            "{palette:?} {direction:?}: stop {index} stays near-neutral"
-                        );
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// Where a backdrop is in its cycle: running from a moment and a phase, or stopped at a phase
 /// while its window is inactive, so it carries on from there rather than jumping.
 #[derive(Clone, Copy, Debug)]
@@ -183,5 +144,44 @@ impl Clock {
         };
         *clock = Some(now);
         now
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::{Appearance, Direction};
+    use gpui::Rgba;
+
+    fn chroma(color: Hsla) -> f32 {
+        let Rgba { r, g, b, .. } = color.into();
+        r.max(g).max(b) - r.min(g).min(b)
+    }
+
+    #[test]
+    fn the_theme_palette_is_the_theme() {
+        let theme = Theme::new(Direction::Glass, Appearance::Dark);
+        assert_eq!(BackdropPalette::Theme.metal(&theme), theme.colors.metal);
+        assert_eq!(BackdropPalette::Theme.hues(&theme)[3], theme.colors.accent);
+    }
+
+    #[test]
+    fn metal_in_a_palette_keeps_its_horizon_and_stays_metal() {
+        for direction in Direction::ALL {
+            let theme = Theme::new(direction, Appearance::Dark);
+            for palette in BackdropPalette::ALL {
+                let metal = palette.metal(&theme);
+                let horizon = metal[4].l;
+                assert!(metal.iter().all(|stop| stop.l >= horizon - 1e-4));
+                for (index, stop) in metal.iter().enumerate() {
+                    if index != 3 && index != 5 {
+                        assert!(
+                            chroma(*stop) <= 0.16,
+                            "{palette:?} {direction:?}: stop {index} stays near-neutral"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

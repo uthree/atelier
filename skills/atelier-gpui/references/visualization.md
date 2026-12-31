@@ -12,7 +12,9 @@ div().h(px(200.)).rounded(theme.shape.radius_sm).bg(theme.colors.sunken).overflo
 | --- | --- | --- |
 | `Waveform::new(samples)` | `-1..1` samples; `.filled()`, `.color()`, `.no_grid()` | Oscilloscopes, audio regions. Layer two with `no_grid` for L/R. |
 | `Spectrum::new(levels)` | `0..1` per band, low to high; `.peaks()`, `.style(Bars \| Curve)`, `.octaves(n)` | Analysers (bars), EQ and body-response curves (curve). |
-| `Heatmap::new(cols, rows, values)` | `0..1` row-major; `.signed()` for `-1..1`, `.circular()` | Spectrograms, membrane displacement, mode shapes. |
+| `Heatmap::new(cols, rows, values)` | `0..1` row-major; `.signed()` for `-1..1`, `.circular()` | Membrane displacement, mode shapes. |
+| `Spectrogram::new(id, &history)` | a `SpectrogramHistory::new(rows, columns)` you `push_column(levels)` into, `0..1` per band, low first | A live spectrogram: one image rebuilt when a column arrives, newest on the right, high bands on top. Hundreds of bands by hundreds of frames stay cheap, where a `Heatmap` paints a quad per cell. |
+| `ChromaWheel::new(rings)` | rings of twelve `0..1` levels, C first, oldest first; `.loudest(Some(class))`, `.fifths(true)` | Which notes sound, octaves folded: a clock face with time running outwards, so a chord is a shape and a held one a spoke. `PITCH_CLASSES`, `chroma_position`. |
 | `Vectorscope::new(points)` | `(left, right)` pairs | Goniometer / stereo image. |
 | `StringLane::new(points)` | displacement along the string; `.trails()`, `.contact()`, `.inactive()` | Physical-model string motion, one lane per voice. |
 | `PeakBars::new(peaks).progress(p)` | `0..1` peaks | A clip's waveform as a scrubber; used by `AudioPlayer`. |

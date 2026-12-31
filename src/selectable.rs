@@ -358,7 +358,7 @@ impl Scope {
         };
         let step = (past * 0.4).clamp(-40., 40.);
         let offset = scroll.offset();
-        let lowest = -f32::from(scroll.max_offset().height);
+        let lowest = -f32::from(scroll.max_offset().y);
         let y = (f32::from(offset.y) - step).clamp(lowest, 0.);
         if (y - f32::from(offset.y)).abs() < 0.5 {
             return false;
@@ -758,7 +758,8 @@ impl RenderOnce for SelectableText {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Some(scope) = current_scope() else {
             // On its own, it is a scope of one.
-            let id = ElementId::NamedChild(Box::new(self.id.clone()), "selection".into());
+            let id =
+                ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "selection".into());
             return SelectionScope::new(id).child(self).into_any_element();
         };
         let theme = cx.theme();
@@ -814,7 +815,7 @@ impl RenderOnce for SelectableText {
             .on_mouse_down(
                 MouseButton::Left,
                 move |event: &MouseDownEvent, window, cx| {
-                    window.focus(&focus);
+                    window.focus(&focus, cx);
                     scope.update(cx, |scope, cx| {
                         scope.press(&id, event);
                         cx.notify();

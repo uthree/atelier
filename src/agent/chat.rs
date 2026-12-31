@@ -729,8 +729,7 @@ impl ChatView {
 
     /// Whether the person is at the end, or near enough to keep following it.
     fn reading_tail(&self) -> bool {
-        let remaining =
-            f32::from(self.scroll.max_offset().height) + f32::from(self.scroll.offset().y);
+        let remaining = f32::from(self.scroll.max_offset().y) + f32::from(self.scroll.offset().y);
         self.follow_tail && remaining <= TAIL_SLACK || remaining <= 1.
     }
 
@@ -748,7 +747,7 @@ impl ChatView {
 
     fn child_id(&self, entry: EntryId, part: &'static str) -> ElementId {
         ElementId::NamedChild(
-            Box::new(self.id.clone()),
+            std::sync::Arc::new(self.id.clone()),
             format!("{part}-{}", entry.0).into(),
         )
     }
@@ -837,7 +836,7 @@ impl ChatView {
                 for (index, attachment) in attachments.iter().enumerate() {
                     let mut chip = ContextChip::new(
                         ElementId::NamedChild(
-                            Box::new(self.child_id(id, "attachment")),
+                            std::sync::Arc::new(self.child_id(id, "attachment")),
                             index.to_string().into(),
                         ),
                         attachment.icon.clone(),
@@ -1114,7 +1113,7 @@ impl Render for ChatView {
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     // The jump button shows and hides with where the person is reading.
-                    .on_scroll_wheel(cx.listener(|this, _, _, cx| {
+                    .on_scroll(cx.listener(|this, _, _, cx| {
                         this.follow_tail = this.reading_tail();
                         if this.follow_tail {
                             this.unread = 0;

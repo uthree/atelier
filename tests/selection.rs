@@ -234,7 +234,7 @@ fn a_drag_held_past_the_bottom_scrolls_the_conversation_on(cx: &mut TestAppConte
             .into_any_element()
     });
     // Back to the top, then drag from the first question to below the panel and hold there.
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: point(px(200.), px(150.)),
         delta: gpui::ScrollDelta::Pixels(point(px(0.), px(100_000.))),
         ..Default::default()

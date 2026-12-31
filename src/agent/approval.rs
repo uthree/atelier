@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Corner, ElementId, InteractiveElement, IntoElement, KeyDownEvent,
+    Anchor, AnyElement, App, ElementId, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, anchored,
     deferred, div, prelude::FluentBuilder, px,
 };
@@ -306,7 +306,7 @@ impl RenderOnce for PermissionPicker {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let (mode, set_mode) = held(&self.id, self.mode, window, cx);
         let (open, set_open) = held(
-            &ElementId::NamedChild(Box::new(self.id.clone()), "open".into()),
+            &ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "open".into()),
             false,
             window,
             cx,
@@ -376,7 +376,7 @@ impl RenderOnce for PermissionPicker {
                 let close = close.clone();
                 let mut item = MenuItem::new(
                     ElementId::NamedChild(
-                        Box::new(self.id.clone()),
+                        std::sync::Arc::new(self.id.clone()),
                         format!("mode-{index}").into(),
                     ),
                     option.label(cx),
@@ -394,7 +394,7 @@ impl RenderOnce for PermissionPicker {
                 popover = popover.child(item);
             }
             deferred(
-                anchored().anchor(Corner::BottomLeft).child(
+                anchored().anchor(Anchor::BottomLeft).child(
                     div()
                         .mb(theme.spacing.xs)
                         .occlude()

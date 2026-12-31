@@ -384,7 +384,8 @@ impl RenderOnce for PlanView {
         } else {
             settled as f32 / total as f32
         };
-        let header_id = ElementId::NamedChild(Box::new(self.id.clone()), "header".into());
+        let header_id =
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "header".into());
         let hover = colors.hover;
         let header = focusable(
             div().id(header_id.clone()),
@@ -648,7 +649,10 @@ impl RenderOnce for ChangedFiles {
             .children(self.actions);
         let hover = colors.hover;
         let rows = self.files.into_iter().enumerate().map(|(index, file)| {
-            let row_id = ElementId::NamedChild(Box::new(self.id.clone()), index.to_string().into());
+            let row_id = ElementId::NamedChild(
+                std::sync::Arc::new(self.id.clone()),
+                index.to_string().into(),
+            );
             let (name, folder) = split_path(&file.path);
             let (name, folder) = (name.to_string(), folder.to_string());
             let open = self.on_open.clone();

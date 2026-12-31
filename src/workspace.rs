@@ -715,8 +715,8 @@ impl RenderOnce for ProjectTabBar {
             return div().id(self.id);
         }
         let theme = cx.theme();
-        let list_id = ElementId::NamedChild(Box::new(self.id.clone()), "list".into());
-        let new_id = ElementId::NamedChild(Box::new(self.id.clone()), "new".into());
+        let list_id = ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "list".into());
+        let new_id = ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "new".into());
 
         let mut row = div()
             .id(list_id)
@@ -732,8 +732,10 @@ impl RenderOnce for ProjectTabBar {
         }
 
         for tab in self.tabs {
-            let select_id = ElementId::NamedChild(Box::new(tab.id.clone()), "select".into());
-            let close_id = ElementId::NamedChild(Box::new(tab.id.clone()), "close".into());
+            let select_id =
+                ElementId::NamedChild(std::sync::Arc::new(tab.id.clone()), "select".into());
+            let close_id =
+                ElementId::NamedChild(std::sync::Arc::new(tab.id.clone()), "close".into());
             let label_text: SharedString = if tab.dirty {
                 format!("{} •", tab.title).into()
             } else {

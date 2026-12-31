@@ -29,9 +29,9 @@ use atelier::{
     menu_separator, skeleton_paragraph,
 };
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Application, Bounds, Context, Entity, Hsla,
-    IntoElement, ParentElement, Render, SharedString, Styled, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, prelude::*, px, relative, rgb, size,
+    Animation, AnimationExt, AnyElement, App, Bounds, Context, Entity, Hsla, IntoElement,
+    ParentElement, Render, SharedString, Styled, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, relative, rgb, size,
 };
 
 use atelier::plot::{DragPhase, LinePlot, PlotDrag, Series, SeriesStyle};
@@ -1838,22 +1838,20 @@ impl Showcase {
             .border_1()
             .border_color(colors.border)
             .bg(colors.background)
-            .on_scroll_wheel(
-                cx.listener(|this, event: &gpui::ScrollWheelEvent, window, cx| {
-                    let delta = event.delta.pixel_delta(window.line_height());
-                    let along = if delta.x.abs() > delta.y.abs() {
-                        delta.x
-                    } else {
-                        delta.y
-                    };
-                    let beats = -f64::from(f32::from(along)) / 480. * FOLLOW_SPAN;
-                    this.follow_offset =
-                        (this.follow_offset + beats).clamp(0., FOLLOW_LENGTH - FOLLOW_SPAN);
-                    // The strip takes the wheel; the page around it stays put.
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
+            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, window, cx| {
+                let delta = event.delta.pixel_delta(window.line_height());
+                let along = if delta.x.abs() > delta.y.abs() {
+                    delta.x
+                } else {
+                    delta.y
+                };
+                let beats = -f64::from(f32::from(along)) / 480. * FOLLOW_SPAN;
+                this.follow_offset =
+                    (this.follow_offset + beats).clamp(0., FOLLOW_LENGTH - FOLLOW_SPAN);
+                // The strip takes the wheel; the page around it stays put.
+                cx.stop_propagation();
+                cx.notify();
+            }))
             .children(bars)
             .children(clips)
             .child(
@@ -2213,16 +2211,33 @@ fn main() {
     let agent_open = !std::env::args().any(|arg| arg == "--agent-closed");
     let (width, height) = common::size_from_args(1480., 920.);
 
-    Application::new()
+    gpui_platform::application()
         .with_assets(common::assets())
         .run(move |cx: &mut App| {
             let theme = Theme::new(direction, appearance);
             let background = theme.window_background();
             atelier::init(cx, theme);
-            cx.bind_keys([
-                gpui::KeyBinding::new("secondary-d", DuplicateClip, None),
-                gpui::KeyBinding::new("secondary-,", OpenSettings, None),
-            ]);
+            let bindings = [
+                gpui::KeyBinding::load(
+                    "secondary-d",
+                    Box::new(DuplicateClip),
+                    None,
+                    false,
+                    None,
+                    cx,
+                )
+                .expect("valid keybinding"),
+                gpui::KeyBinding::load(
+                    "secondary-,",
+                    Box::new(OpenSettings),
+                    None,
+                    false,
+                    None,
+                    cx,
+                )
+                .expect("valid keybinding"),
+            ];
+            cx.bind_keys(bindings);
             let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
             let options = atelier::custom_frame(
                 WindowOptions {

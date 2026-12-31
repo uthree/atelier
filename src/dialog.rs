@@ -157,7 +157,7 @@ impl RenderOnce for Dialog {
         // Once per appearance: the flag lives in element state, which gpui drops in the first
         // frame the dialog is not drawn, so the next opening takes focus again.
         let first = window.with_global_id(
-            ElementId::NamedChild(Box::new(self.id.clone()), "opened".into()),
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "opened".into()),
             |global_id, window| {
                 window.with_element_state(global_id, |done: Option<bool>, _| (done.is_none(), true))
             },
@@ -165,11 +165,11 @@ impl RenderOnce for Dialog {
         if first {
             // After the frame's own start-up focus, which the window root defers the same way.
             let handle = self.initial_focus.clone().unwrap_or_else(|| own.clone());
-            window.defer(cx, move |window, _| window.focus(&handle));
+            window.defer(cx, move |window, cx| window.focus(&handle, cx));
         }
 
         let scroll = window.with_global_id(
-            ElementId::NamedChild(Box::new(self.id.clone()), "body-scroll".into()),
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "body-scroll".into()),
             |global_id, window| {
                 window.with_element_state(global_id, |handle: Option<ScrollHandle>, _| {
                     let handle = handle.unwrap_or_default();

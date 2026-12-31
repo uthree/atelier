@@ -338,15 +338,12 @@ impl AgentConnection {
                         event,
                         AgentEvent::TurnCompleted { .. } | AgentEvent::TurnFailed { .. }
                     );
-                    let shown = chat.update(cx, |chat, cx| {
+                    chat.update(cx, |chat, cx| {
                         shared.borrow_mut().feed.apply(&event, chat, cx);
                         if ended {
                             Self::next(&shared, chat, cx);
                         }
                     });
-                    if shown.is_err() {
-                        return;
-                    }
                 }
             }
         });

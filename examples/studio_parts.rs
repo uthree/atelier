@@ -22,8 +22,8 @@ use atelier::{
 use common::Themed;
 use gpui::{
     AnyElement, AppContext, Context, Entity, Focusable, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, Render, ScrollHandle, ScrollWheelEvent, SharedString, Styled,
-    Window, div, point, prelude::*, px,
+    ParentElement, Pixels, Point, Render, ScrollEvent, ScrollHandle, SharedString, Styled, Window,
+    div, point, prelude::*, px,
 };
 
 /// A rising sweep over a quiet bed, for the spectrogram.
@@ -655,7 +655,7 @@ impl Parts {
             .flex()
             .flex_col()
             .gap(theme.spacing.md)
-            .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
                 if wheel_intent(event.modifiers) != WheelIntent::Zoom {
                     return;
                 }

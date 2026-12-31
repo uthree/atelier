@@ -14,6 +14,26 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased — gpui-pre
+
+Atelier moves from the released gpui 0.2.2 to the gpui-pre snapshot `=0.3.10`, the Zed snapshot
+gpui-component's author publishes, with Auris Studio. The released gpui left Windows IME
+composition broken, and crates.io has nothing later.
+
+### Changed
+
+- The dependency is `gpui = { package = "gpui-pre", version = "=0.3.10" }`; the crate is still
+  `gpui`. An application opens its windows through `gpui_platform::application()`
+  (`gpui-pre-platform`), which also carries `runtime_shaders`.
+- Atelier no longer takes Enter and Space from the bindings while a control holds focus. gpui-pre
+  presses a focused control on the key's release only when the press reached the control too,
+  and stopping the press before the bindings stopped it for the control as well, so no control
+  could be pressed from the keyboard at all. A single-key shortcut now keeps off controls only
+  when bound with `Some("!AtelierControl")`, and the adoption check fails on one bound with
+  `None`.
+- A test presses a control with the key down and then the `KeyUpEvent`; the release alone no
+  longer presses it.
+
 ## Unreleased: symbol-only Crystal Halo Orbit app icons
 
 ### Changed
@@ -1175,11 +1195,17 @@ window, questions, the message queue, the conversation list and Markdown).
   `atelier.css`. `chat()` draws answers as Markdown and takes a `choices` entry, firing
   `atelier:chose`. The showcase's agent view has the conversation list in its sidebar, the queue
   over the composer, and `?ask=single` or `?ask=multiple`.
+>>>>>>> origin/main
 
 ### Workarounds you can delete
 
 | Workaround | Use instead |
 | --- | --- |
+<<<<<<< HEAD
+| `libc` held at 0.2.189 for gpui 0.2.2's `xattr` on Linux | Nothing: gpui-pre does not depend on it |
+
+## Unreleased — screenshots retaken, knob icon redrawn
+=======
 | A Markdown view from another crate (gpui-component's `TextView`) passed with `AssistantMessage::body` | Nothing: answers are `Markdown` now; `atelier::Markdown` elsewhere |
 | A choice card built from `ListItem`s and `Checkbox`es, or pushed as `ChatEntry::custom` | `ChatEntry::choices` in a `ChatView`, or `agent::ChoiceCard` |
 | A queued-messages strip with its own Send now, Edit and remove buttons | `agent::MessageQueue` |
@@ -1393,6 +1419,7 @@ window, questions, the message queue, the conversation list and Markdown).
 | A readout string formatted from the value at each call site | `.readout_with(|value| ..)` |
 
 ## Screenshots retaken, knob icon redrawn
+>>>>>>> origin/main
 
 ### Changed
 
@@ -1434,7 +1461,7 @@ window, questions, the message queue, the conversation list and Markdown).
 ### Added
 
 - `Button::track_focus(&FocusHandle)` and `EffortButton::track_focus(..)`: the button tracks
-  the application's handle instead of one of its own, so `window.focus(&handle)` can move focus
+  the application's handle instead of one of its own, so `window.focus(&handle, cx)` can move focus
   there, for example back to the effort button once Escape closes its picker. The handle
   becomes a tab stop.
 - `EffortPicker::autofocus(true)`: the slider takes focus once each time the picker appears,
@@ -1449,7 +1476,7 @@ window, questions, the message queue, the conversation list and Markdown).
 
 | Workaround | Use instead |
 | --- | --- |
-| A `menu_picker` of your own as the effort button, so focus can return to it on Escape | `EffortButton::new(..).track_focus(&handle)` and `window.focus(&handle)` |
+| A `menu_picker` of your own as the effort button, so focus can return to it on Escape | `EffortButton::new(..).track_focus(&handle)` and `window.focus(&handle, cx)` |
 | An outer frame around `EffortPicker` that holds focus and handles the arrows, Home and End | `EffortPicker::autofocus(true)` |
 | `div().debug_selector("transport-primary").child(ReadoutStrip::new()..)` | `ReadoutStrip::new().id("transport-primary")` |
 

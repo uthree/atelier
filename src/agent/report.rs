@@ -199,7 +199,7 @@ impl RenderOnce for RunReport {
                     div().flex_1().min_w_0().child(
                         SelectableText::new(
                             ElementId::NamedChild(
-                                Box::new(id.clone()),
+                                std::sync::Arc::new(id.clone()),
                                 format!("issue-{index}").into(),
                             ),
                             line,

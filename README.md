@@ -13,7 +13,8 @@ Atelier is used straight from this repository, pinned to a release tag:
 
 ```toml
 [dependencies]
-gpui = "=0.2.2"
+gpui = { package = "gpui-pre", version = "=0.3.10" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.10" }
 atelier = { git = "https://github.com/uthree/atelier", tag = "v0.4.0" }
 ```
 
@@ -27,7 +28,7 @@ use atelier::agent::Composer; // specialised parts stay in their modules: agent,
   you move up. `Cargo.lock` records the exact commit, so a build never moves on its own; to
   upgrade, change the tag and run `cargo update -p atelier`. A `rev = "<commit>"` works too, for
   a fix that is not in a release yet.
-- **Same gpui.** Atelier pins gpui `=0.2.2`; depend on the same version, or use
+- **Same gpui.** Atelier pins the gpui-pre snapshot `=0.3.10`; depend on the same version, or use
   `atelier::gpui`, which is always the one Atelier was built with.
 - **Features.** `agents` adds `AgentConnection` and `AgentFeed`, which run a coding-agent CLI
   through `atelier-agents` and show it in a `ChatView`. `terminal` adds `terminal::PtySession`

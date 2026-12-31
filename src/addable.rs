@@ -142,7 +142,7 @@ struct AddState {
 impl RenderOnce for AddableGroup {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = window.use_keyed_state(
-            ElementId::NamedChild(Box::new(self.id.clone()), "add".into()),
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "add".into()),
             cx,
             |_, _| AddState::default(),
         );
@@ -161,7 +161,7 @@ impl RenderOnce for AddableGroup {
                 .children(remove.clone().map(|remove| {
                     Button::icon_only(
                         ElementId::NamedChild(
-                            Box::new(id.clone()),
+                            std::sync::Arc::new(id.clone()),
                             format!("remove-{index}").into(),
                         ),
                         IconName::Minus,
@@ -198,7 +198,7 @@ impl RenderOnce for AddableGroup {
                     let add = self.on_add.clone();
                     let mut item = MenuItem::new(
                         ElementId::NamedChild(
-                            Box::new(self.id.clone()),
+                            std::sync::Arc::new(self.id.clone()),
                             format!("offer-{index}").into(),
                         ),
                         offer.label.clone(),

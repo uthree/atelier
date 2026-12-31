@@ -45,7 +45,10 @@ fn header(
 /// before it.
 fn line_text(block: &ElementId, index: usize, text: SharedString) -> SelectableText {
     SelectableText::new(
-        ElementId::NamedChild(Box::new(block.clone()), format!("line-{index}").into()),
+        ElementId::NamedChild(
+            std::sync::Arc::new(block.clone()),
+            format!("line-{index}").into(),
+        ),
         text,
     )
     .mono()

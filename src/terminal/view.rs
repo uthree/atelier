@@ -18,7 +18,7 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, EntityInputHandler,
     ExternalPaths, FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, IntoElement,
     KeyDownEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, Render, ScrollDelta, ScrollWheelEvent, SharedString,
+    MouseUpEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent, SharedString,
     StrikethroughStyle, TextRun, UTF16Selection, UnderlineStyle, Window, canvas, div, fill, point,
     prelude::*, px, size,
 };
@@ -168,8 +168,8 @@ impl TerminalView {
     }
 
     /// Gives keyboard focus to this terminal view.
-    pub fn focus(&self, window: &mut Window) {
-        window.focus(&self.focus_handle);
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.focus_handle, cx);
     }
 
     /// Returns the underlying [`PtySession`].
@@ -286,7 +286,7 @@ impl TerminalView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.update_hovered_link(None, is_link_modifier(&event.modifiers), cx);
+        self.update_hovered_link(None, is_link_modifier(&event.modifiers, cx), cx);
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
@@ -297,7 +297,7 @@ impl TerminalView {
 
         let ks = &event.keystroke;
         let key = ks.key.as_str();
-        let secondary = ks.modifiers.secondary();
+        let secondary = ks.modifiers.secondary(cx);
         let shift = ks.modifiers.shift;
         let ctrl = ks.modifiers.control;
         let alt = ks.modifiers.alt;
@@ -375,7 +375,7 @@ impl TerminalView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         if event.button == MouseButton::Right {
             if self.copy_selection(cx) {
                 self.clear_selection();
@@ -392,7 +392,7 @@ impl TerminalView {
             return;
         }
         if event.click_count == 1
-            && is_link_modifier(&event.modifiers)
+            && is_link_modifier(&event.modifiers, cx)
             && let Some(link) = self.link_at_point(event.position)
         {
             self.open_url(&link.url, window, cx);
@@ -430,7 +430,11 @@ impl TerminalView {
     ) {
         self.last_mouse_position = Some(event.position);
         if !self.dragging_selection {
-            self.update_hovered_link(Some(event.position), is_link_modifier(&event.modifiers), cx);
+            self.update_hovered_link(
+                Some(event.position),
+                is_link_modifier(&event.modifiers, cx),
+                cx,
+            );
             return;
         }
         if let Some((col, row, side)) = self.point_to_cell(event.position) {
@@ -459,7 +463,7 @@ impl TerminalView {
 
     fn on_scroll_wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -511,7 +515,7 @@ impl TerminalView {
             .iter()
             .map(|path| format_dropped_path(path))
             .collect();
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         self.paste_text(&formatted.join(" "));
         cx.notify();
     }
@@ -676,7 +680,7 @@ impl Render for TerminalView {
             .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+            .on_scroll(cx.listener(Self::on_scroll_wheel))
             .on_drop(cx.listener(Self::on_drop_paths))
             .child(
                 canvas(
@@ -731,8 +735,8 @@ impl Render for TerminalView {
     }
 }
 
-fn is_link_modifier(modifiers: &Modifiers) -> bool {
-    modifiers.secondary() && !modifiers.alt
+fn is_link_modifier(modifiers: &Modifiers, cx: &App) -> bool {
+    modifiers.secondary(cx) && !modifiers.alt
 }
 
 fn measure_cell_width(font: &Font, font_size: Pixels, fg: Hsla, window: &Window) -> Pixels {
@@ -926,6 +930,8 @@ fn paint_screen(
             let _ = shaped.paint(
                 point(origin_x + cell_w * start_col as f32, y),
                 cell_h,
+                gpui::TextAlign::Left,
+                None,
                 window,
                 cx,
             );
@@ -962,6 +968,8 @@ fn paint_screen(
                 let _ = shaped.paint(
                     point(origin_x + cell_w * cell.col as f32, y),
                     cell_h,
+                    gpui::TextAlign::Left,
+                    None,
                     window,
                     cx,
                 );
@@ -1067,7 +1075,14 @@ fn paint_screen(
                 },
                 overlay_bg,
             ));
-            let _ = shaped.paint(point(cx_pos + px(2.0), cy_pos), cell_h, window, cx);
+            let _ = shaped.paint(
+                point(cx_pos + px(2.0), cy_pos),
+                cell_h,
+                gpui::TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
             caret_bounds = Some(Bounds {
                 origin: point(cx_pos + shaped.width.min(max_w), cy_pos),
                 size: size(px(2.0), cell_h),
@@ -1360,8 +1375,8 @@ mod tests {
         });
 
         // Holding the secondary modifier (Ctrl on Windows/Linux, Cmd on macOS) highlights the URL.
-        let link_mod = Modifiers::secondary_key();
-        view.update_in(cx, |this, window, cx| {
+        let link_mod = view.update_in(cx, |this, window, cx| {
+            let link_mod = Modifiers::secondary_key(cx);
             this.on_modifiers_changed(
                 &ModifiersChangedEvent {
                     modifiers: link_mod,
@@ -1371,6 +1386,7 @@ mod tests {
                 cx,
             );
             assert_eq!(this.hovered_url(), Some("https://example.com/docs"));
+            link_mod
         });
 
         // Clicking with the link modifier opens the URL without starting a selection drag.

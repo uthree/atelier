@@ -11,7 +11,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Context, ElementId, EventEmitter, FocusHandle, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, PathBuilder, Pixels, Point, Render, ScrollWheelEvent, SharedString,
+    ParentElement, PathBuilder, Pixels, Point, Render, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, Window, canvas, div, fill, point, prelude::FluentBuilder,
     px, relative, size,
 };
@@ -735,7 +735,7 @@ impl NodeCanvas {
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(focus) = &self.focus {
-            window.focus(focus);
+            window.focus(focus, cx);
         }
         if event.button == MouseButton::Left && self.selected.is_some() {
             self.selected = None;
@@ -842,7 +842,7 @@ impl NodeCanvas {
     // Drawing.
 
     fn child_id(&self, name: String) -> ElementId {
-        ElementId::NamedChild(Box::new(self.id.clone()), name.into())
+        ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), name.into())
     }
 
     fn port_color(theme: &Theme, kind: usize) -> gpui::Hsla {
@@ -1301,7 +1301,7 @@ impl NodeCanvas {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                     if let Some(focus) = &this.focus {
-                        window.focus(focus);
+                        window.focus(focus, cx);
                     }
                     let changed = this.selected != Some(id);
                     this.select(Some(id), cx);
@@ -1504,7 +1504,7 @@ impl Render for NodeCanvas {
                 MouseButton::Middle,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| this.finish_drag(cx)),
             )
-            .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, _, cx| {
                 let delta = event.delta.pixel_delta(px(20.));
                 match crate::gestures::wheel_intent(event.modifiers) {
                     // The nodes are drawn at one size, so a zooming wheel leaves the view

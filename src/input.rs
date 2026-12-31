@@ -28,9 +28,9 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
     InteractiveElement, IntoElement, Keystroke, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollWheelEvent,
-    ShapedLine, SharedString, Style, Styled, TextRun, UTF16Selection, UnderlineStyle, WeakEntity,
-    Window, actions, div, fill, point, prelude::FluentBuilder, px, relative, size,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render, ScrollEvent, ShapedLine,
+    SharedString, Style, Styled, TextRun, UTF16Selection, UnderlineStyle, WeakEntity, Window,
+    actions, div, fill, point, prelude::FluentBuilder, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -751,8 +751,8 @@ impl TextInput {
     }
 
     /// Give the input keyboard focus.
-    pub fn focus(&self, window: &mut Window) {
-        self.focus.focus(window);
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.focus.focus(window, cx);
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
@@ -821,12 +821,7 @@ impl TextInput {
         self.buffer.move_to(to, extend);
     }
 
-    fn on_scroll_wheel(
-        &mut self,
-        event: &ScrollWheelEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_scroll_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(bounds) = self.bounds else {
             return;
         };
@@ -850,7 +845,7 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.focus.focus(window);
+        self.focus.focus(window, cx);
         let offset = self.offset_at(event.position);
         match event.click_count {
             2 => {
@@ -890,7 +885,7 @@ impl TextInput {
     /// Answer a key the interceptor took for this input.
     fn key(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> Key {
         let modifiers = &keystroke.modifiers;
-        let secondary = modifiers.secondary();
+        let secondary = modifiers.secondary(cx);
         // ⌥ moves by words on a Mac, Ctrl elsewhere; ⌘ to the line's ends on a Mac.
         let word = if cfg!(target_os = "macos") {
             modifiers.alt
@@ -1034,7 +1029,7 @@ pub(crate) fn intercept(keystroke: &Keystroke, window: &mut Window, cx: &mut App
             | "home"
             | "end"
             | "tab"
-    ) || keystroke.modifiers.secondary()
+    ) || keystroke.modifiers.secondary(cx)
         && !keystroke.modifiers.alt
         && matches!(keystroke.key.as_str(), "a" | "c" | "x" | "v" | "z" | "y");
     if !editing || keystroke.modifiers.function {
@@ -1201,7 +1196,7 @@ impl Render for TextInput {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .when(self.buffer.is_multiline(), |el| {
-                el.on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+                el.on_scroll(cx.listener(Self::on_scroll_wheel))
             })
             .child(TextElement {
                 input: cx.entity(),
@@ -1244,7 +1239,7 @@ fn wrap_rows(
     for line in lines {
         let fragments = [gpui::LineFragment::text(&text[line.clone()])];
         let breaks: Vec<usize> = wrapper
-            .wrap_line(&fragments, width)
+            .wrap_line(&fragments, width, gpui::IndentAdjustment::NoIndent)
             .map(|boundary| line.start + boundary.ix)
             .collect();
         rows.extend(split_line(line, breaks));
@@ -1505,8 +1500,15 @@ impl gpui::Element for TextElement {
                         ));
                     }
                 }
-                line.paint(point(origin.x, top), line_height, window, cx)
-                    .ok();
+                line.paint(
+                    point(origin.x, top),
+                    line_height,
+                    gpui::TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                )
+                .ok();
                 if focused && selection.is_empty() && row.holds(caret) {
                     let x = line.x_for_index(caret - range.start);
                     window.paint_quad(fill(

@@ -289,7 +289,7 @@ impl RenderOnce for TileGrid {
         let gap = self.gap.unwrap_or(cx.theme().spacing.md);
         // The width the grid had last frame; the first frame lays out one tile per row's worth.
         let width = window.use_keyed_state(
-            ElementId::NamedChild(Box::new(self.id.clone()), "width".into()),
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "width".into()),
             cx,
             |_, _| None::<Pixels>,
         );

@@ -8,7 +8,7 @@ use atelier::plot::{DragPhase, LinePlot, PlotDrag, Series};
 use atelier::{Theme, WindowFrame};
 use gpui::{
     Context, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Point, Render, ScrollDelta, ScrollWheelEvent, Styled, TestAppContext,
+    ParentElement, Pixels, Point, Render, ScrollDelta, ScrollEvent, Styled, TestAppContext,
     TouchPhase, VisualTestContext, Window, div, point, px,
 };
 
@@ -125,11 +125,12 @@ fn double_click_resets_the_wheel_steps_and_arrows_nudge(cx: &mut TestAppContext)
     assert_eq!(log.borrow().resets, 1);
 
     for _ in 0..3 {
-        window.simulate_event(ScrollWheelEvent {
+        window.simulate_event(ScrollEvent {
             position: plot.center(),
             delta: ScrollDelta::Pixels(point(px(0.), px(8.))),
             modifiers: Modifiers::none(),
             touch_phase: TouchPhase::Moved,
+            ..Default::default()
         });
     }
     window.run_until_parked();

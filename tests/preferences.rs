@@ -44,10 +44,12 @@ impl Render for Host {
                 this.recording = Some(*slot);
                 cx.notify();
             }))
-            .on_capture(move |captured: &Captured, _, _| {
-                log.borrow_mut()
-                    .captured
-                    .push(captured.as_ref().map(|keystroke| keystroke.unparse()))
+            .on_capture(move |captured: &Captured, _, cx| {
+                log.borrow_mut().captured.push(
+                    captured
+                        .as_ref()
+                        .map(|keystroke| keystroke.unparse(cx.platform_info().os)),
+                )
             });
         WindowFrame::new().size_full().child(
             PreferencesWindow::new("prefs")

@@ -92,7 +92,7 @@ impl AgentCli {
 impl Render for AgentCli {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.autofocus) {
-            window.focus(&self.input);
+            window.focus(&self.input, cx);
         }
         let theme = cx.theme().clone();
         let switch = common::theme_switch(self, cx);

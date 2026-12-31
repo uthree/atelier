@@ -275,7 +275,7 @@ fn cell(column: &Column, theme: &Theme) -> gpui::Div {
     match column.width {
         ColumnWidth::Fixed(width) => base.w(width).flex_none(),
         ColumnWidth::Flex(share) => {
-            base.flex_grow()
+            base.flex_grow_1()
                 .flex_basis(px(0.))
                 .min_w_0()
                 .map(|mut cell| {
@@ -296,7 +296,7 @@ impl RenderOnce for Table {
         let scroll = self.scroll.clone().unwrap_or_else(|| {
             window
                 .use_keyed_state(
-                    ElementId::NamedChild(Box::new(self.id.clone()), "scroll".into()),
+                    ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "scroll".into()),
                     cx,
                     |_, _| UniformListScrollHandle::new(),
                 )
@@ -341,7 +341,7 @@ impl RenderOnce for Table {
             let on_activate = self.on_activate.clone();
             let columns = columns.clone();
             uniform_list(
-                ElementId::NamedChild(Box::new(self.id.clone()), "rows".into()),
+                ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "rows".into()),
                 count,
                 move |range, _, cx| {
                     let theme = cx.theme().clone();
@@ -359,7 +359,7 @@ impl RenderOnce for Table {
                             let on_select = on_select.clone();
                             div()
                                 .id(ElementId::NamedChild(
-                                    Box::new(id.clone()),
+                                    std::sync::Arc::new(id.clone()),
                                     format!("row-{index}").into(),
                                 ))
                                 .debug_selector({
@@ -414,7 +414,7 @@ impl RenderOnce for Table {
                                                 cell.child(spots.spot(Table::cell_key(&id, at)))
                                             })
                                             .id(ElementId::NamedChild(
-                                                Box::new(id.clone()),
+                                                std::sync::Arc::new(id.clone()),
                                                 format!("cell-{index}-{column_index}").into(),
                                             ))
                                             .debug_selector({
@@ -438,7 +438,7 @@ impl RenderOnce for Table {
                         .collect::<Vec<AnyElement>>()
                 },
             )
-            .track_scroll(scroll.clone())
+            .track_scroll(&scroll)
             .flex_1()
             .min_h_0()
             .into_any_element()

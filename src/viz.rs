@@ -1034,6 +1034,8 @@ impl RenderOnce for ChromaWheel {
                     line.paint(
                         point(at.x - line.width / 2., at.y - height / 2.),
                         height,
+                        gpui::TextAlign::Left,
+                        None,
                         window,
                         cx,
                     )
@@ -1192,7 +1194,7 @@ impl RenderOnce for Spectrogram {
             move |bounds, _, window, _| {
                 if let Some(image) = image {
                     window
-                        .paint_image(bounds, Default::default(), image, 0, false)
+                        .paint_image(bounds, bounds, Default::default(), image, 0, false)
                         .ok();
                 }
             },

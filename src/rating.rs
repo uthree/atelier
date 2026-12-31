@@ -98,7 +98,7 @@ impl RenderOnce for Rating {
             None => held(&self.id, given, window, cx),
         };
         let hovered = window.use_keyed_state(
-            ElementId::NamedChild(Box::new(self.id.clone()), "hovered".into()),
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "hovered".into()),
             cx,
             |_, _| None::<u8>,
         );
@@ -122,7 +122,7 @@ impl RenderOnce for Rating {
             let hovered = hovered.clone();
             div()
                 .id(ElementId::NamedChild(
-                    Box::new(self.id.clone()),
+                    std::sync::Arc::new(self.id.clone()),
                     format!("star-{star}").into(),
                 ))
                 .flex_none()

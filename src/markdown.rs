@@ -428,7 +428,7 @@ impl Painter<'_> {
     fn next_id(&mut self, part: &str) -> ElementId {
         self.count += 1;
         ElementId::NamedChild(
-            Box::new(self.id.clone()),
+            std::sync::Arc::new(self.id.clone()),
             format!("{part}-{}", self.count).into(),
         )
     }
@@ -650,7 +650,7 @@ impl Painter<'_> {
         let copy = (!self.plain).then(|| {
             CopyButton::new(
                 ElementId::NamedChild(
-                    Box::new(self.id.clone()),
+                    std::sync::Arc::new(self.id.clone()),
                     format!("copy-{}", self.count + 1).into(),
                 ),
                 SharedString::from(code.to_owned()),
@@ -769,7 +769,7 @@ impl RenderOnce for Markdown {
         // One selection over every block, so a drag runs from a paragraph into a list and on
         // into code. Inside a larger scope, such as a conversation, it is part of that one.
         SelectionScope::new(ElementId::NamedChild(
-            Box::new(self.id.clone()),
+            std::sync::Arc::new(self.id.clone()),
             "selection".into(),
         ))
         .w_full()

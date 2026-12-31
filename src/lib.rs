@@ -6,7 +6,7 @@
 //! ```ignore
 //! use atelier::prelude::*;
 //!
-//! Application::new().with_assets(Assets::default()).run(|cx| {
+//! gpui_platform::application().with_assets(Assets::default()).run(|cx| {
 //!     atelier::init(cx, Theme::new(Direction::Glass, Appearance::Dark));
 //!     // open windows; read the theme with `cx.theme()`
 //! });

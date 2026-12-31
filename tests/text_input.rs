@@ -59,7 +59,7 @@ fn open(
     });
     window.run_until_parked();
     form.update_in(window, |form, window, cx| {
-        form.first.read(cx).focus(window);
+        form.first.update(cx, |input, cx| input.focus(window, cx));
     });
     window.run_until_parked();
     (events, form, window)

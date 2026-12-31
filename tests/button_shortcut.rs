@@ -5,7 +5,15 @@ use gpui::{KeyBinding, NoAction};
 
 #[test]
 fn a_binding_is_written_as_the_platform_writes_it() {
-    let save = KeyBinding::new("secondary-shift-s", NoAction, None);
+    let save = KeyBinding::new(
+        if cfg!(target_os = "macos") {
+            "cmd-shift-s"
+        } else {
+            "ctrl-shift-s"
+        },
+        NoAction,
+        None,
+    );
     let chord = KeyBinding::new("ctrl-k ctrl-s", NoAction, None);
     if cfg!(target_os = "macos") {
         assert_eq!(binding_label(&save).as_ref(), "⇧⌘S");

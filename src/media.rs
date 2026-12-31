@@ -170,7 +170,9 @@ impl AudioPlayer {
     /// dropped in without handlers still plays, seeks, turns up and mutes when it is used.
     fn hold_unheard(&mut self, window: &mut Window, cx: &mut App) {
         let id = self.id.clone();
-        let part = |name: &'static str| ElementId::NamedChild(Box::new(id.clone()), name.into());
+        let part = |name: &'static str| {
+            ElementId::NamedChild(std::sync::Arc::new(id.clone()), name.into())
+        };
         if self.on_play.is_none() {
             let (playing, set) = held(&part("playing"), self.playing, window, cx);
             self.playing = playing;
@@ -418,7 +420,7 @@ fn track(
         return element;
     };
     let state = window.use_keyed_state(
-        ElementId::NamedChild(Box::new(id), "track".into()),
+        ElementId::NamedChild(std::sync::Arc::new(id), "track".into()),
         cx,
         |_, _| Track::default(),
     );

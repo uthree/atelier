@@ -235,8 +235,10 @@ impl RenderOnce for ChainList {
                     } else {
                         colors.text_disabled
                     };
-                    let bypass_id =
-                        ElementId::NamedChild(Box::new(slot.id.clone()), "bypass".into());
+                    let bypass_id = ElementId::NamedChild(
+                        std::sync::Arc::new(slot.id.clone()),
+                        "bypass".into(),
+                    );
                     focusable(
                         div().id(bypass_id.clone()),
                         &bypass_id,
@@ -276,7 +278,8 @@ impl RenderOnce for ChainList {
                     )
                 });
 
-                let header_id = ElementId::NamedChild(Box::new(slot.id.clone()), "header".into());
+                let header_id =
+                    ElementId::NamedChild(std::sync::Arc::new(slot.id.clone()), "header".into());
                 let title_btn = focusable(
                     div().id(header_id.clone()),
                     &header_id,

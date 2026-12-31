@@ -163,7 +163,7 @@ impl ConversationList {
     }
 
     fn child(&self, part: impl Into<SharedString>) -> ElementId {
-        ElementId::NamedChild(Box::new(self.id.clone()), part.into())
+        ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), part.into())
     }
 }
 

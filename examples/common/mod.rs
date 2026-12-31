@@ -12,7 +12,7 @@ use atelier::{
     Appearance, Assets, ControlSize, Direction, IconSource, Segment, SegmentedControl, Theme,
 };
 use gpui::{
-    App, AppContext, Application, AssetSource, Bounds, Context, IntoElement, ParentElement, Render,
+    App, AppContext, AssetSource, Bounds, Context, IntoElement, ParentElement, Render,
     SharedString, Styled, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, size,
 };
 
@@ -163,7 +163,7 @@ pub fn run<V: Themed>(
 ) {
     let choice = choice_from_args();
     let (width, height) = size_from_args(width, height);
-    Application::new()
+    gpui_platform::application()
         .with_assets(assets())
         .run(move |cx: &mut App| {
             let theme = Theme::new(choice.0, choice.1);

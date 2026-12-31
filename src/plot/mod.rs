@@ -141,7 +141,9 @@ impl Text {
 
     /// Paint with the box's top-left at `origin`.
     fn paint(&self, origin: Point<Pixels>, window: &mut Window, cx: &mut App) {
-        self.line.paint(origin, self.height, window, cx).ok();
+        self.line
+            .paint(origin, self.height, gpui::TextAlign::Left, None, window, cx)
+            .ok();
     }
 
     /// Paint centred on `at`.
@@ -688,7 +690,7 @@ impl RenderOnce for LinePlot {
         let pointer = interactive.then(|| {
             let id = id.clone().unwrap_or_else(|| "line-plot".into());
             window.use_keyed_state(
-                gpui::ElementId::NamedChild(Box::new(id), "pointer".into()),
+                gpui::ElementId::NamedChild(std::sync::Arc::new(id), "pointer".into()),
                 cx,
                 |_, _| PlotPointer::default(),
             )
@@ -906,7 +908,7 @@ fn interactive_plot(
     })
     .when_some(on_wheel, |element, on_wheel| {
         let pointer = pointer.clone();
-        element.on_scroll_wheel(move |event: &gpui::ScrollWheelEvent, window, cx| {
+        element.on_scroll(move |event: &gpui::ScrollEvent, window, cx| {
             let notches = f32::from(event.delta.pixel_delta(px(16.)).y) / 16.;
             let steps = pointer.update(cx, |pointer, _| {
                 pointer.wheel += notches;
@@ -2019,7 +2021,7 @@ fn paint_on_gpu(
         return false;
     };
     window
-        .paint_image(bounds, Default::default(), image, 0, false)
+        .paint_image(bounds, bounds, Default::default(), image, 0, false)
         .is_ok()
 }
 
@@ -2241,7 +2243,7 @@ impl RenderOnce for Plot3d {
         // Where the view was last drawn and what a press is doing, for the pointer.
         let pointer = interactive.then(|| {
             window.use_keyed_state(
-                gpui::ElementId::NamedChild(Box::new(id.clone()), "pointer".into()),
+                gpui::ElementId::NamedChild(std::sync::Arc::new(id.clone()), "pointer".into()),
                 cx,
                 |_, _| Pointer::default(),
             )

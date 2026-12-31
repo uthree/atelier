@@ -412,6 +412,7 @@ impl Theme {
             offset: point(px(spec.offset_x), px(spec.offset_y)),
             blur_radius: px(spec.blur_radius),
             spread_radius: px(spec.spread_radius),
+            inset: false,
         };
         Self {
             direction: tokens.direction,

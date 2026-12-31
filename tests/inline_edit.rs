@@ -74,7 +74,9 @@ fn open(cx: &mut TestAppContext) -> (Rc<RefCell<Log>>, Entity<Panel>, &mut Visua
     let log = Rc::new(RefCell::new(Log::default()));
     cx.update({
         let log = log.clone();
-        |cx| cx.on_action(move |_: &Play, _| log.borrow_mut().plays += 1)
+        |cx| {
+            cx.on_action(move |_: &Play, _| log.borrow_mut().plays += 1);
+        }
     });
     let (panel, window) = cx.add_window_view({
         let log = log.clone();

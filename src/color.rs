@@ -429,8 +429,9 @@ impl RenderOnce for ColorPicker {
             })
         };
 
-        let child_id =
-            |part: &str| ElementId::NamedChild(Box::new(self.id.clone()), part.to_owned().into());
+        let child_id = |part: &str| {
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), part.to_owned().into())
+        };
         let code_id = child_id("code");
         let focused = code.read(cx).is_focused(window);
         let field = selector(div().id(code_id.clone()), &code_id)

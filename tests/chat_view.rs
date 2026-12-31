@@ -8,7 +8,7 @@ use atelier::agent::{ChatAttachment, ChatEntry, ChatEvent, ChatView, Decision, T
 use atelier::{Theme, WindowFrame};
 use gpui::{
     AppContext, Context, Entity, IntoElement, Modifiers, ParentElement, Render, ScrollDelta,
-    ScrollWheelEvent, Styled, TestAppContext, VisualTestContext, Window, div, point, px,
+    ScrollEvent, Styled, TestAppContext, VisualTestContext, Window, div, point, px,
 };
 
 struct Host {
@@ -162,7 +162,7 @@ fn the_view_counts_what_arrives_while_the_person_reads_further_up(cx: &mut TestA
     );
 
     // Scroll back up, away from the end.
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point(px(200.), px(150.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(2000.))),
         ..Default::default()

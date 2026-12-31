@@ -884,7 +884,8 @@ impl RenderOnce for TrackHeader {
             theme.colors.hover
         };
         let expanded = self.expanded.unwrap_or(false);
-        let expand_id = ElementId::NamedChild(Box::new(self.id.clone()), "expand".into());
+        let expand_id =
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "expand".into());
 
         div()
             .id(self.id)

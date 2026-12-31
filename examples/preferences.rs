@@ -359,7 +359,7 @@ impl Preferences {
                         );
                     }
                     this.recording = None;
-                    window.focus(&this.search);
+                    window.focus(&this.search, cx);
                     cx.notify();
                 }))
                 .on_remove(cx.listener(|this, (row, slot): &(usize, usize), _, cx| {
@@ -385,7 +385,7 @@ fn defaults(row: usize) -> Vec<SharedString> {
 impl Render for Preferences {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.autofocus) {
-            window.focus(&self.search);
+            window.focus(&self.search, cx);
         }
         let theme = cx.theme().clone();
         let switch = common::theme_switch(self, cx);
@@ -419,7 +419,7 @@ impl Render for Preferences {
                     .on_key_down(cx.listener(Self::key_down))
                     .on_mouse_down(
                         gpui::MouseButton::Left,
-                        cx.listener(|this, _, window, _| window.focus(&this.search)),
+                        cx.listener(|this, _, window, cx| window.focus(&this.search, cx)),
                     )
                     .child(self.search_field(window)),
             )

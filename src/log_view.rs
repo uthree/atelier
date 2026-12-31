@@ -150,7 +150,10 @@ impl RenderOnce for LogView {
         let id = self.id.clone();
         let part = move |line: &LogLine, name: &str, text: SharedString| {
             SelectableText::new(
-                ElementId::NamedChild(Box::new(id.clone()), format!("{}-{name}", line.key).into()),
+                ElementId::NamedChild(
+                    std::sync::Arc::new(id.clone()),
+                    format!("{}-{name}", line.key).into(),
+                ),
                 text,
             )
             .mono()

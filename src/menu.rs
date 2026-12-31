@@ -166,7 +166,7 @@ impl RenderOnce for ContextMenu {
             .count();
         // One handle per row, kept while the menu is open.
         let state = window.use_keyed_state(
-            ElementId::NamedChild(Box::new(self.id.clone()), "rows".into()),
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "rows".into()),
             cx,
             |_, _| Vec::<FocusHandle>::new(),
         );
@@ -187,14 +187,14 @@ impl RenderOnce for ContextMenu {
 
         // Focus the first row that can be pressed, once per opening.
         let first = window.with_global_id(
-            ElementId::NamedChild(Box::new(self.id.clone()), "opened".into()),
+            ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), "opened".into()),
             |global_id, window| {
                 window.with_element_state(global_id, |done: Option<bool>, _| (done.is_none(), true))
             },
         );
         if first && let Some(at) = step(&enabled, None, "down") {
             let handle = handles[at].clone();
-            window.defer(cx, move |window, _| window.focus(&handle));
+            window.defer(cx, move |window, cx| window.focus(&handle, cx));
         }
 
         let theme = cx.theme();
@@ -292,7 +292,7 @@ impl RenderOnce for ContextMenu {
                 if let Some(to) = step(&enabled, from, key) {
                     cx.stop_propagation();
                     crate::focus::set_focus_visible(true, cx);
-                    window.focus(&keys_handles[to]);
+                    window.focus(&keys_handles[to], cx);
                 }
             })
             .child(surface);

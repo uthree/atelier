@@ -442,8 +442,10 @@ impl RenderOnce for SegmentedControl {
                     } else {
                         theme.colors.text_muted
                     };
-                    let item_id =
-                        ElementId::NamedChild(Box::new(id.clone()), index.to_string().into());
+                    let item_id = ElementId::NamedChild(
+                        std::sync::Arc::new(id.clone()),
+                        index.to_string().into(),
+                    );
                     let mut item = focusable(
                         div().id(item_id.clone()),
                         &item_id,
@@ -482,7 +484,10 @@ impl RenderOnce for SegmentedControl {
                     // The chosen segment's fill fades in as the old one's fades out.
                     items.push(transition(
                         item,
-                        ElementId::NamedChild(Box::new(id.clone()), format!("fill-{index}").into()),
+                        ElementId::NamedChild(
+                            std::sync::Arc::new(id.clone()),
+                            format!("fill-{index}").into(),
+                        ),
                         &selected,
                         theme.motion.fast,
                         window,
@@ -522,7 +527,7 @@ pub(crate) fn held<T: Clone + PartialEq + 'static>(
     cx: &mut App,
 ) -> (T, Setter<T>) {
     let state = window.use_keyed_state(
-        ElementId::NamedChild(Box::new(id.clone()), "held".into()),
+        ElementId::NamedChild(std::sync::Arc::new(id.clone()), "held".into()),
         cx,
         {
             let given = given.clone();
@@ -597,7 +602,7 @@ fn value_control(
         set,
     } = live;
     let state = window.use_keyed_state(
-        ElementId::NamedChild(Box::new(id), "drag".into()),
+        ElementId::NamedChild(std::sync::Arc::new(id), "drag".into()),
         cx,
         |_, _| Drag::default(),
     );

@@ -289,7 +289,7 @@ impl RenderOnce for InlineEdit {
                     })
                 });
                 self.input.update(cx, |input, cx| {
-                    input.focus(window);
+                    input.focus(window, cx);
                     input.select_all(cx);
                 });
             }
@@ -301,7 +301,7 @@ impl RenderOnce for InlineEdit {
                     }
                 });
                 self.input.update(cx, |input, cx| {
-                    input.focus(window);
+                    input.focus(window, cx);
                     input.select_all(cx);
                 });
             }
@@ -489,8 +489,8 @@ fn finished(
             return;
         }
         match opened.previous.clone() {
-            Some(previous) => previous.focus(window),
-            None => window.blur(),
+            Some(previous) => previous.focus(window, cx),
+            None => window.blur(cx),
         }
     });
 }

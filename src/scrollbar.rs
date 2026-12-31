@@ -107,12 +107,12 @@ impl RenderOnce for Scrollbar {
         let (scrolled, max, viewport) = match axis {
             Axis::Vertical => (
                 -f32::from(handle.offset().y),
-                f32::from(handle.max_offset().height),
+                f32::from(handle.max_offset().y),
                 f32::from(bounds.size.height),
             ),
             Axis::Horizontal => (
                 -f32::from(handle.offset().x),
-                f32::from(handle.max_offset().width),
+                f32::from(handle.max_offset().x),
                 f32::from(bounds.size.width),
             ),
         };

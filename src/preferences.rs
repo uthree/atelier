@@ -366,7 +366,8 @@ impl RenderOnce for PreferencesWindow {
         let query = self.query.trim().to_string();
         let searching = !query.is_empty();
         let selected = selected.min(self.pages.len().saturating_sub(1));
-        let child_id = |name: String| ElementId::NamedChild(Box::new(self.id.clone()), name.into());
+        let child_id =
+            |name: String| ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), name.into());
 
         let search = self.search_field.unwrap_or_else(|| {
             TextField::new()
@@ -778,9 +779,10 @@ impl RenderOnce for KeybindingList {
         if self.recording.is_some() && !handle.is_focused(window) {
             // Recording reads the next key press, so the list must hold focus.
             let handle = handle.clone();
-            window.defer(cx, move |window, _| window.focus(&handle));
+            window.defer(cx, move |window, cx| window.focus(&handle, cx));
         }
-        let child_id = |name: String| ElementId::NamedChild(Box::new(self.id.clone()), name.into());
+        let child_id =
+            |name: String| ElementId::NamedChild(std::sync::Arc::new(self.id.clone()), name.into());
         let mut rows: Vec<AnyElement> = Vec::new();
         let mut row = 0;
         for (title, bindings) in self.groups {

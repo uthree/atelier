@@ -2,11 +2,17 @@
 
 Rules for anyone changing this repository, people and coding agents alike.
 
-## Keep the web kit in step
+## Keep the web and Rune kits in step
 
-Atelier ships twice: the gpui crate (`src/`) and the web kit (`web/`) for browsers and Tauri.
-They are one design language, so a change to how Atelier looks lands in both, in the same pull
-request.
+Atelier ships for three frontends: the gpui crate (`src/`), the web kit (`web/`) for browsers and
+Tauri, and the Rune crate (`crates/atelier-rune`) for native desktop/mobile/Android apps built on
+[Rune](https://github.com/anomalyco/rune). They are one design language, so a change to how Atelier
+looks lands across them in the same pull request.
+
+- `crates/atelier-rune` reads design tokens directly from `atelier-tokens` and compiles
+  `assets/icons/*.svg` and `assets/logos/*.svg` in `build.rs`, so token and icon updates carry over
+  automatically; component layout or behaviour changes should be mirrored in
+  `crates/atelier-rune/src/`.
 
 - **Tokens, palettes, button paints, shaders or icons** (`src/theme.rs`, `src/button.rs`,
   `src/ambient/*.wgsl`, `assets/icons`, `assets/logos`): run

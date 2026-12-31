@@ -14,6 +14,28 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased — Atelier for Rune (`atelier-rune`)
+
+### Added
+
+- New workspace crate `crates/atelier-rune` porting the Atelier design language to
+  [Rune](https://github.com/anomalyco/rune) (macOS, Windows, Linux, Android, iOS, and Web):
+  - Maps all six `atelier-tokens::ThemeTokens` themes (`Studio`, `Glass`, `Mono` × `Light`, `Dark`)
+    plus `.touch()` (`touch_kit`, 44 pt+ hit targets for Android/iOS) and `.zoomed()` onto
+    `rune_kit::Kit` and an attached `AtelierTokens` (`KitExt`) extension.
+  - Compiles all `assets/icons/*.svg` and `assets/logos/*.svg` at build time into `rune::Icon`
+    statics (`IconName`, `ProviderLogo`).
+  - Provides Atelier components: `Button` (`Primary`, `Secondary`, `Ghost`, `Danger`, `Agent`,
+    `selected`, `icon_only`), `TitleBar`, `Toolbar`, `Sidebar`, `StatusBar`, `WindowFrame` (with
+    frosted `Glass` backdrop blur and mobile `safe_area`), `Badge`, `StatusDot`, `ModeChip`,
+    `LiveIndicator`, `Stat`, `Banner`, `LevelMeter` + `meter_position`, `Readout`, `ReadoutStrip`,
+    `SectionHeader`, `Divider`, `Kbd`, `Avatar`, `Card`, `ListItem`, `OptionCard`, `Rating`,
+    `Knob`, and `agent::{ContextChip, UserMessage, AssistantMessage, AgentActivity, PlanView,
+    ChoiceCard, Composer}`.
+  - Added interactive and headless-snappable `showcase` example (`examples/showcase.rs`) covering
+    desktop themes and an Android 390×844 touch layout, plus headless runtime tests
+    (`tests/headless.rs`).
+
 ## Unreleased — gpui-pre
 
 Atelier moves from the released gpui 0.2.2 to the gpui-pre snapshot `=0.3.10`, the Zed snapshot

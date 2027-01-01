@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use atelier::agent::{AgentPanel, Composer, RunCost, SuggestionChip, UserMessage};
 use atelier::{
-    ActiveTheme, AddableGroup, Appearance, Banner, Button, ContextMenu, ControlSize, Dialog,
-    DialogItem, Direction, Divider, DropZone, DroppedFiles, IconName, Label, ListItem, MenuItem,
-    ModeChip, PathField, ProviderLogo, Rating, Scrollbar, SectionHeader, ServiceRow, Slider,
-    TextColor, TextField, TextInput, TextInputEvent, TextSize, TileGrid, TitleBar, Tone,
+    ActiveTheme, AddableGroup, Appearance, Banner, Button, ControlSize, Dialog, DialogItem,
+    Direction, Divider, DropZone, DroppedFiles, IconName, Label, ListItem, MenuAction, MenuHost,
+    MenuModel, ModeChip, PathField, ProviderLogo, Rating, Scrollbar, SectionHeader, ServiceRow,
+    Slider, TextColor, TextField, TextInput, TextInputEvent, TextSize, TileGrid, TitleBar, Tone,
     UpdateNotice, UpdateState, VersionList, VersionRow, WheelIntent, WindowFrame, ZoomSlider,
     viz::{ChromaWheel, Spectrogram, SpectrogramHistory},
     wheel_intent, zoom_factor,
@@ -54,6 +54,17 @@ enum DialogShown {
     Name,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ClipCommand {
+    Rename,
+    Duplicate,
+    ToggleLoop,
+    ToggleMute,
+    Freeze,
+    Color(&'static str),
+    Delete,
+}
+
 struct Parts {
     choice: (Direction, Appearance),
     /// The one section to show, when `--only` names it.
@@ -75,11 +86,14 @@ struct Parts {
     /// The techniques the clip plays with.
     techniques: Vec<&'static str>,
     spectrogram: SpectrogramHistory,
-    /// Where the clip's context menu is open, if it is.
-    menu_at: Option<Point<Pixels>>,
+    /// Data-driven right-click and picker context menu host.
+    menu: MenuHost<ClipCommand>,
+    /// Initial anchor requested via `--menu` for screenshots.
+    initial_menu_at: Option<Point<Pixels>>,
     /// The clip's settings the menu toggles.
     looping: bool,
     muted: bool,
+    clip_color: &'static str,
     /// What the menu last did, said under the clip.
     said: &'static str,
     /// The takes list that scrolls, with its bar.
@@ -180,16 +194,17 @@ impl Parts {
             .child(Label::new("Verse 2 · right-click").size(TextSize::Small))
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                    this.menu_at = Some(event.position);
-                    cx.notify();
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    let model = this.clip_menu_model(event.position, cx);
+                    this.menu.open(model, window, cx);
+                    cx.stop_propagation();
                 }),
             );
         let add = Button::new("add-technique", "Add a technique")
             .icon(IconName::Plus)
-            .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
-                this.menu_at = Some(event.position());
-                cx.notify();
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                let model = this.clip_menu_model(event.position(), cx);
+                this.menu.open(model, window, cx);
             }));
         div()
             .flex()
@@ -895,57 +910,77 @@ impl Parts {
             .into_any_element()
     }
 
-    fn context_menu(&self, cx: &mut Context<Self>) -> Option<ContextMenu> {
-        let at = self.menu_at?;
-        let say = |what: &'static str| {
-            cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _, cx| {
-                this.said = what;
-                cx.notify();
+    fn clip_menu_model(&self, at: Point<Pixels>, cx: &App) -> MenuModel<ClipCommand> {
+        let theme = cx.theme();
+        MenuModel::new(at, "Verse 2")
+            .item("Rename", ClipCommand::Rename)
+            .item("Duplicate", ClipCommand::Duplicate)
+            .separator()
+            .heading("Playback")
+            .toggle("Loop", ClipCommand::ToggleLoop, self.looping)
+            .toggle("Mute", ClipCommand::ToggleMute, self.muted)
+            .item_greyed_unless(false, "Freeze", ClipCommand::Freeze)
+            .separator()
+            .heading("Colour")
+            .color(
+                "Coral",
+                ClipCommand::Color("Coral"),
+                theme.categorical(0),
+                self.clip_color == "Coral",
+            )
+            .color(
+                "Sky",
+                ClipCommand::Color("Sky"),
+                theme.categorical(1),
+                self.clip_color == "Sky",
+            )
+            .separator()
+            .action(
+                MenuAction::new("Delete", ClipCommand::Delete)
+                    .icon(IconName::Trash)
+                    .danger(),
+            )
+            .with_shortcuts(|cmd| match cmd {
+                ClipCommand::Rename => Some("F2".into()),
+                ClipCommand::Duplicate => Some("Ctrl+D".into()),
+                _ => None,
             })
-        };
-        Some(
-            ContextMenu::new("clip-menu", at)
-                .title("Verse 2")
-                .item(
-                    MenuItem::new("rename", "Rename")
-                        .shortcut("F2")
-                        .on_click(say("Renamed")),
-                )
-                .item(
-                    MenuItem::new("duplicate", "Duplicate")
-                        .shortcut("Ctrl+D")
-                        .on_click(say("Duplicated")),
-                )
-                .separator()
-                .heading("Playback")
-                .item(
-                    MenuItem::new("loop", "Loop")
-                        .checked(self.looping)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.looping = !this.looping;
-                            cx.notify();
-                        })),
-                )
-                .item(
-                    MenuItem::new("mute", "Mute")
-                        .checked(self.muted)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.muted = !this.muted;
-                            cx.notify();
-                        })),
-                )
-                .item(MenuItem::new("freeze", "Freeze").disabled(true))
-                .separator()
-                .item(
-                    MenuItem::new("delete", "Delete")
-                        .icon(IconName::Trash)
-                        .danger()
-                        .on_click(say("Deleted")),
-                )
-                .on_dismiss(cx.listener(|this, _: &(), _, cx| {
-                    this.menu_at = None;
-                    cx.notify();
-                })),
+    }
+
+    fn run_clip_command(&mut self, command: &ClipCommand) {
+        match command {
+            ClipCommand::Rename => self.said = "Renamed",
+            ClipCommand::Duplicate => self.said = "Duplicated",
+            ClipCommand::ToggleLoop => {
+                self.looping = !self.looping;
+                self.said = if self.looping { "Loop on" } else { "Loop off" };
+            }
+            ClipCommand::ToggleMute => {
+                self.muted = !self.muted;
+                self.said = if self.muted { "Muted" } else { "Unmuted" };
+            }
+            ClipCommand::Freeze => {}
+            ClipCommand::Color(name) => {
+                self.clip_color = name;
+                self.said = if *name == "Coral" {
+                    "Colour: Coral"
+                } else {
+                    "Colour: Sky"
+                };
+            }
+            ClipCommand::Delete => self.said = "Deleted",
+        }
+    }
+
+    fn context_menu(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.menu.render(
+            "clip-menu",
+            window,
+            cx,
+            cx.listener(|this, cmd: &ClipCommand, _, cx| {
+                this.run_clip_command(cmd);
+                cx.notify();
+            }),
         )
     }
 }
@@ -954,6 +989,10 @@ use gpui::App;
 
 impl Render for Parts {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(at) = self.initial_menu_at.take() {
+            let model = self.clip_menu_model(at, cx);
+            self.menu.open(model, window, cx);
+        }
         let theme = cx.theme().clone();
         let menu = self.menu_demo(cx);
         let scroll = self.scroll_demo(cx);
@@ -1037,7 +1076,7 @@ impl Render for Parts {
                         .map(|(title, body)| Self::section(title, body, cx)),
                     ),
             )
-            .children(self.context_menu(cx))
+            .children(self.context_menu(window, cx))
             .children(dialog)
     }
 }
@@ -1076,9 +1115,11 @@ fn main() {
         Parts {
             choice,
             only,
-            menu_at: menu.then(|| point(px(60.), px(150.))),
+            menu: MenuHost::new(cx),
+            initial_menu_at: menu.then(|| point(px(60.), px(150.))),
             looping: true,
             muted: false,
+            clip_color: "Coral",
             said: "Right-click the clip, or press the button.",
             takes: ScrollHandle::new(),
             version: Some(1),

@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, AnyView, App, AppContext, ClickEvent, Context, ElementId, HighlightStyle,
+    AnyElement, AnyView, App, AppContext, ClickEvent, Context, ElementId, HighlightStyle, Hsla,
     InteractiveElement, IntoElement, ParentElement, Render, RenderOnce, ScrollHandle, SharedString,
     StatefulInteractiveElement, StyleRefinement, Styled, StyledText, Window, div,
     prelude::FluentBuilder, px,
@@ -145,6 +145,7 @@ pub struct MenuItem {
     description: Option<SharedString>,
     icon: Option<IconSource>,
     shortcut: Option<SharedString>,
+    swatch: Option<Hsla>,
     checked: bool,
     danger: bool,
     disabled: bool,
@@ -161,6 +162,7 @@ impl MenuItem {
             description: None,
             icon: None,
             shortcut: None,
+            swatch: None,
             checked: false,
             danger: false,
             disabled: false,
@@ -185,6 +187,12 @@ impl MenuItem {
     /// Shortcut hint, already formatted for the platform.
     pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
         self.shortcut = Some(shortcut.into());
+        self
+    }
+
+    /// A colour swatch shown at the trailing edge, for rows whose choice is a colour.
+    pub fn swatch(mut self, color: impl Into<Hsla>) -> Self {
+        self.swatch = Some(color.into());
         self
     }
 
@@ -296,6 +304,16 @@ impl RenderOnce for MenuItem {
             Label::new(shortcut)
                 .size(TextSize::Small)
                 .color(TextColor::Faint)
+        }))
+        .children(self.swatch.map(|swatch| {
+            div()
+                .flex_none()
+                .w(px(12.))
+                .h(px(12.))
+                .rounded(px(3.))
+                .bg(swatch)
+                .border_1()
+                .border_color(colors.border)
         }));
         if self.disabled {
             return row;

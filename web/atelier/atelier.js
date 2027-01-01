@@ -2801,7 +2801,17 @@ export function contextMenu({ x = 0, y = 0, title, items = [], minWidth, onClose
   const outside = (event) => {
     if (!menu.contains(event.target)) close();
   };
+  const normalized = [];
   for (const item of items) {
+    if (item === "separator") {
+      const prev = normalized[normalized.length - 1];
+      if (prev && prev !== "separator" && !prev.heading) normalized.push(item);
+      continue;
+    }
+    normalized.push(item);
+  }
+  while (normalized[normalized.length - 1] === "separator") normalized.pop();
+  for (const item of normalized) {
     if (item === "separator") {
       menu.append(element("div", "at-menu-separator"));
       continue;
@@ -2829,6 +2839,11 @@ export function contextMenu({ x = 0, y = 0, title, items = [], minWidth, onClose
       row.append(label);
     }
     if (item.shortcut) row.append(element("span", "at-context-menu__shortcut", item.shortcut));
+    if (item.swatch) {
+      const swatch = element("span", "at-menu-item__swatch");
+      swatch.style.backgroundColor = item.swatch;
+      row.append(swatch);
+    }
     row.addEventListener("click", () => {
       item.onSelect?.();
       close();
@@ -2860,8 +2875,16 @@ export function contextMenu({ x = 0, y = 0, title, items = [], minWidth, onClose
   const margin = 8;
   menu.style.maxHeight = `${innerHeight - margin * 2}px`;
   const box = menu.getBoundingClientRect();
-  menu.style.left = `${Math.max(margin, Math.min(x, innerWidth - box.width - margin))}px`;
-  menu.style.top = `${Math.max(margin, Math.min(y, innerHeight - box.height - margin))}px`;
+  const originOnAxis = (anchor, extent, viewport) => {
+    const maxOrigin = Math.max(margin, viewport - margin - extent);
+    const after = Math.max(0, viewport - margin - anchor);
+    const before = Math.max(0, anchor - margin);
+    if (extent <= after) return Math.min(Math.max(anchor, margin), maxOrigin);
+    if (extent <= before) return Math.min(Math.max(anchor - extent, margin), maxOrigin);
+    return Math.min(Math.max(anchor, margin), maxOrigin);
+  };
+  menu.style.left = `${originOnAxis(x, box.width, innerWidth)}px`;
+  menu.style.top = `${originOnAxis(y, box.height, innerHeight)}px`;
   rows.find((row) => !row.disabled)?.focus();
   setTimeout(() => document.addEventListener("pointerdown", outside, true));
   return { element: menu, close };

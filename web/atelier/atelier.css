@@ -3242,6 +3242,14 @@ button.at-change:focus-visible { outline: 2px solid var(--at-focus-ring); outlin
   font-size: var(--at-size-sm);
 }
 
+.at-menu-item__swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--at-border);
+}
+
 .at-menu-item:disabled {
   color: var(--at-text-disabled);
   background: transparent;

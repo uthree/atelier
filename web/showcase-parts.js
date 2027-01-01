@@ -17,7 +17,7 @@ function card(title, build) {
 
 // ContextMenu: right-click the clip, or press the button.
 card("Context menu", (section) => {
-  const state = { loop: true, mute: false };
+  const state = { loop: true, mute: false, color: "coral" };
   const said = document.createElement("p");
   said.className = "at-muted";
   said.textContent = "Right-click the clip, or press the button.";
@@ -34,6 +34,10 @@ card("Context menu", (section) => {
         { label: "Loop", checked: state.loop, onSelect: () => (state.loop = !state.loop) },
         { label: "Mute", checked: state.mute, onSelect: () => (state.mute = !state.mute) },
         { label: "Freeze", disabled: true },
+        "separator",
+        { heading: "Colour" },
+        { label: "Coral", swatch: "#e06b50", checked: state.color === "coral", onSelect: () => { state.color = "coral"; said.textContent = "Colour: Coral"; } },
+        { label: "Sky", swatch: "#4b93ff", checked: state.color === "sky", onSelect: () => { state.color = "sky"; said.textContent = "Colour: Sky"; } },
         "separator",
         { label: "Delete", icon: "trash", danger: true, onSelect: () => (said.textContent = "Deleted") },
       ],

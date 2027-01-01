@@ -14,6 +14,31 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased — Data-driven right-click context menus (`MenuModel`, `MenuHost`)
+
+### Added
+
+- `MenuModel<C>`, `MenuAction<C>`, `MenuRow<C>`, `MenuHost<C>`, and `MenuAt` (`src/menu.rs`):
+  Auris Studio's data-driven context menu architecture for right-click surfaces and picker buttons.
+  - Rows carry a command value `C` instead of closures, with conditional builders (`item_if`,
+    `items_if`, `item_greyed_unless`, `toggle`, `toggle_if`, `toggle_greyed_unless`, `color`,
+    `danger_item`, `heading`, `separator`), automatic suppression of leading/consecutive/trailing
+    separators, keymap shortcut filling (`with_shortcuts`), CJK-aware width estimation, and
+    flip-then-clamp viewport placement (`origin`, `visible_size`) testable without a window.
+  - `MenuHost<C>` owns opening (dropping empty menus), full-window occluding backdrop dismissal
+    on left/right click, fixed title with scrollable rows and `Scrollbar`, keyboard stepping
+    (Up/Down/Home/End/Enter/Space/Escape) keeping the highlighted row scrolled into view, and
+    automatic focus restoration to the trigger on close.
+  - `MenuAt` unifies pointer position extraction across `ClickEvent`, `MouseDownEvent`, and
+    `Point<Pixels>`.
+- `MenuItem::swatch(color)` (`src/overlay.rs`): trailing colour swatch on menu rows.
+- `ContextMenu::item_if`, automatic separator normalisation, and `Scrollbar` + scroll-to-focused
+  tracking on tall inline `ContextMenu`s.
+- Web kit (`web/atelier/atelier.js`, `web/atelier/atelier.css`, `web/showcase-parts.js`):
+  - `contextMenu` now supports `swatch` (`.at-menu-item__swatch`), normalises leading, consecutive
+    and trailing `"separator"` entries, and flips to the opposite side of the pointer near viewport
+    edges before clamping.
+
 ## Unreleased — Atelier for Rune (`atelier-rune`)
 
 ### Added

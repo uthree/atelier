@@ -125,7 +125,7 @@ pub use layout::{
 pub use log_view::{LogLevel, LogLine, LogView};
 pub use markdown::Markdown;
 pub use media::AudioPlayer;
-pub use menu::{ContextMenu, MENU_CONTEXT};
+pub use menu::{ContextMenu, MENU_CONTEXT, MenuAction, MenuAt, MenuHost, MenuModel, MenuRow};
 pub use metal::MetalBackdrop;
 pub use motion::{Measure, Morph, Motion};
 pub use overlay::{Completion, Completions, MenuItem, Popover, Tooltip, menu_separator};
@@ -178,8 +178,9 @@ pub mod prelude {
     pub use crate::{
         ActiveStrings, ActiveTheme, Appearance, Assets, Avatar, Badge, Button, ButtonVariant, Card,
         Checkbox, ContextMenu, ControlSize, Dialog, Direction, Divider, EmptyState, FormField,
-        FormGroup, Icon, IconName, Label, ListItem, MenuItem, Popover, SectionHeader, Sidebar,
-        Slider, Spinner, StatusBar, Strings, Switch, Tabs, TextColor, TextField, TextInput,
-        TextInputEvent, TextSize, Theme, TitleBar, Tone, Toolbar, Tooltip, WindowFrame,
+        FormGroup, Icon, IconName, Label, ListItem, MenuAction, MenuAt, MenuHost, MenuItem,
+        MenuModel, MenuRow, Popover, SectionHeader, Sidebar, Slider, Spinner, StatusBar, Strings,
+        Switch, Tabs, TextColor, TextField, TextInput, TextInputEvent, TextSize, Theme, TitleBar,
+        Tone, Toolbar, Tooltip, WindowFrame,
     };
 }

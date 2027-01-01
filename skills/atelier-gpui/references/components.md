@@ -602,16 +602,30 @@ drag of its thumb and pages on a press of its track. `scrollbar_thumb`, `scrollb
 ## Overlays
 
 `Popover::new().w(..).child(MenuItem::new(id, "Duplicate").shortcut("Ctrl+D").on_click(..))`,
-`menu_separator(cx)`, `MenuItem::checked/danger/disabled/icon`. Position them with gpui's
+`menu_separator(cx)`, `MenuItem::checked/danger/disabled/icon/swatch`. Position them with gpui's
 `anchored()` + `deferred()`.
 
-A menu opened at a point — a right-click, a "+ Add" button — is a `ContextMenu`:
-`ContextMenu::new(id, event.position).title("Verse 2").item(MenuItem::new(..).on_click(..))
-.separator().heading("Playback").item(..).on_dismiss(cx.listener(|this, _: &(), _, cx| ..))`.
-Keep the point while it is open and draw it anywhere in the window. It stays inside the window
-and scrolls when taller, focuses its first live row, moves with Up/Down/Home/End, and calls
-`on_dismiss` on Escape, a press outside it, or after a row's `on_click`: stop drawing it there and
-put focus back on what opened it. Tooltips: `Button::tooltip(..)`, or on any stateful div
+A menu opened at a point — a right-click, a "+ Add" button — comes in two forms:
+
+- **Inline (`ContextMenu`)**: `ContextMenu::new(id, event.position).title("Verse 2").item(MenuItem::new(..).on_click(..))
+  .separator().heading("Playback").item(..).on_dismiss(cx.listener(|this, _: &(), _, cx| ..))`.
+  Keep the point while it is open and draw it anywhere in the window. It stays inside the window
+  and scrolls with a `Scrollbar` when taller, focuses its first live row, moves with
+  Up/Down/Home/End, and calls `on_dismiss` on Escape, a press outside it, or after a row's
+  `on_click`: stop drawing it there and put focus back on what opened it.
+- **Data-driven (`MenuModel<C>` + `MenuHost<C>`)**: keep one `MenuHost<MyCommand>` on the view,
+  build a plain-data `MenuModel::new(at, "Verse 2")` with `.item`, `.item_if`, `.items_if`,
+  `.item_greyed_unless`, `.toggle`, `.toggle_if`, `.color` (trailing swatch), `.danger_item`,
+  `.heading`, `.separator` (leading/consecutive/trailing rules are dropped automatically), and
+  `.with_shortcuts(|cmd| ...)`. Open it from either a right-click (`MouseDownEvent`) or a picker
+  click (`ClickEvent`) via `self.menu.open_at(event, |at| ..., window, cx)` (`MenuAt`), and draw
+  `self.menu.render("app-menu", window, cx, cx.listener(|this, cmd, window, cx| ...))` near the
+  root. `MenuHost` drops empty menus, flips away from viewport edges before clamping, scrolls tall
+  menus under a fixed title with a `Scrollbar`, occludes clicks outside the menu, keeps keyboard
+  stepping in view, and restores focus to the trigger when closed. Because `MenuModel<C>` holds no
+  closures, builders and placement can be unit-tested without a window.
+
+Tooltips: `Button::tooltip(..)`, or on any stateful div
 `.tooltip(|window, cx| Tooltip::new("Text").shortcut("⌘B").build(window, cx))`.
 
 `Completions::new(id).items([Completion::new("/model").description("Switch model").matched(hits)])

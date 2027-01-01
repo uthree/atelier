@@ -195,7 +195,7 @@ impl Parts {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    let model = this.clip_menu_model(event.position);
+                    let model = this.clip_menu_model(event.position, cx);
                     this.menu.open(model, window, cx);
                     cx.stop_propagation();
                 }),
@@ -203,7 +203,7 @@ impl Parts {
         let add = Button::new("add-technique", "Add a technique")
             .icon(IconName::Plus)
             .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                let model = this.clip_menu_model(event.position());
+                let model = this.clip_menu_model(event.position(), cx);
                 this.menu.open(model, window, cx);
             }));
         div()
@@ -910,7 +910,8 @@ impl Parts {
             .into_any_element()
     }
 
-    fn clip_menu_model(&self, at: Point<Pixels>) -> MenuModel<ClipCommand> {
+    fn clip_menu_model(&self, at: Point<Pixels>, cx: &App) -> MenuModel<ClipCommand> {
+        let theme = cx.theme();
         MenuModel::new(at, "Verse 2")
             .item("Rename", ClipCommand::Rename)
             .item("Duplicate", ClipCommand::Duplicate)
@@ -924,13 +925,13 @@ impl Parts {
             .color(
                 "Coral",
                 ClipCommand::Color("Coral"),
-                gpui::rgb(0xE06B50),
+                theme.categorical(0),
                 self.clip_color == "Coral",
             )
             .color(
                 "Sky",
                 ClipCommand::Color("Sky"),
-                gpui::rgb(0x4B93FF),
+                theme.categorical(1),
                 self.clip_color == "Sky",
             )
             .separator()
@@ -989,7 +990,7 @@ use gpui::App;
 impl Render for Parts {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(at) = self.initial_menu_at.take() {
-            let model = self.clip_menu_model(at);
+            let model = self.clip_menu_model(at, cx);
             self.menu.open(model, window, cx);
         }
         let theme = cx.theme().clone();

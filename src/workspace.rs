@@ -1082,6 +1082,9 @@ pub fn dock_drop_target(pointer: Point<Pixels>, bounds: Bounds<Pixels>) -> Optio
 
 /// Visual drop-target preview rendered over a `relative()` workspace container while dragging a
 /// panel to another dock or outside the window to detach it.
+///
+/// Dock edge previews sit flush against the workspace edge with square corners (no rounded inset
+/// card) so they match the flat 1px-divided workspace geometry.
 #[derive(IntoElement)]
 pub struct DockDropOverlay {
     target: DockDropTarget,
@@ -1117,7 +1120,6 @@ impl RenderOnce for DockDropOverlay {
         let theme = cx.theme();
         let colors = &theme.colors;
         let defaults = DockConstraints::default();
-        let inset = theme.spacing.xs;
 
         let zone = match self.target {
             DockDropTarget::Dock(dock) => {
@@ -1126,14 +1128,12 @@ impl RenderOnce for DockDropOverlay {
                     .unwrap_or_else(|| defaults.default_size(dock));
                 let box_el = div()
                     .absolute()
-                    .rounded(theme.shape.radius_md)
                     .bg(colors.accent_wash)
-                    .border_2()
                     .border_color(colors.accent);
                 match dock {
-                    Dock::Left => box_el.top(inset).bottom(inset).left(inset).w(extent),
-                    Dock::Right => box_el.top(inset).bottom(inset).right(inset).w(extent),
-                    Dock::Bottom => box_el.left(inset).right(inset).bottom(inset).h(extent),
+                    Dock::Left => box_el.top_0().bottom_0().left_0().w(extent).border_r_2(),
+                    Dock::Right => box_el.top_0().bottom_0().right_0().w(extent).border_l_2(),
+                    Dock::Bottom => box_el.left_0().right_0().bottom_0().h(extent).border_t_2(),
                 }
             }
             DockDropTarget::Detach => {
@@ -1256,22 +1256,22 @@ impl RenderOnce for DockSplitter {
         let dragging = grab.read(cx).from.is_some();
 
         let theme = cx.theme();
+        let border = theme.colors.border;
         let accent = theme.colors.accent;
         let hit = px(DOCK_SPLITTER_HIT_SIZE);
+        let overhang = px((DOCK_SPLITTER_HIT_SIZE - 1.0) * 0.5);
         let group_name: SharedString = format!("atelier-splitter-{}", dock.slug()).into();
 
+        // Occupies exactly 1px in layout as the pane divider hairline, while an overhanging
+        // transparent hit area keeps dragging comfortable without stealing canvas space.
         let line = div()
-            .bg(if dragging {
-                accent
-            } else {
-                gpui::transparent_black()
-            })
+            .bg(if dragging { accent } else { border })
             .group_hover(group_name.clone(), move |style| style.bg(accent))
             .map(|el| {
                 if is_side {
-                    el.w(px(2.0)).h_full()
+                    el.w(if dragging { px(2.0) } else { px(1.0) }).h_full()
                 } else {
-                    el.h(px(2.0)).w_full()
+                    el.h(if dragging { px(2.0) } else { px(1.0) }).w_full()
                 }
             });
 
@@ -1280,7 +1280,7 @@ impl RenderOnce for DockSplitter {
         let key_resize = on_resize.clone();
         let key_reset = on_reset.clone();
 
-        let handle = focusable(
+        let hit_strip = focusable(
             div().id(self.id.clone()),
             &self.id,
             false,
@@ -1289,15 +1289,23 @@ impl RenderOnce for DockSplitter {
             cx,
         )
         .group(group_name)
+        .absolute()
         .flex()
-        .flex_none()
         .items_center()
         .justify_center()
         .map(|el| {
             if is_side {
-                el.w(hit).h_full().cursor(CursorStyle::ResizeLeftRight)
+                el.top_0()
+                    .bottom_0()
+                    .left(-overhang)
+                    .w(hit)
+                    .cursor(CursorStyle::ResizeLeftRight)
             } else {
-                el.h(hit).w_full().cursor(CursorStyle::ResizeUpDown)
+                el.left_0()
+                    .right_0()
+                    .top(-overhang)
+                    .h(hit)
+                    .cursor(CursorStyle::ResizeUpDown)
             }
         })
         .child(line)
@@ -1339,11 +1347,23 @@ impl RenderOnce for DockSplitter {
             }
         });
 
+        let slot = div()
+            .relative()
+            .flex_none()
+            .map(|el| {
+                if is_side {
+                    el.w(px(1.0)).h_full()
+                } else {
+                    el.h(px(1.0)).w_full()
+                }
+            })
+            .child(hit_strip);
+
         if !dragging {
-            return handle;
+            return slot;
         }
 
-        handle.child(
+        slot.child(
             canvas(
                 |_, _, _| {},
                 move |_, _, window, _| {
@@ -1394,6 +1414,7 @@ pub struct DockPanel {
     presentation: PanelPresentation,
     icon: Option<IconSource>,
     use_surface: bool,
+    bordered: bool,
     actions: Vec<AnyElement>,
     allowed_docks: Vec<Dock>,
     on_move_dock: Option<MoveDockHandler>,
@@ -1415,6 +1436,7 @@ impl DockPanel {
             presentation,
             icon: None,
             use_surface: false,
+            bordered: true,
             actions: Vec::new(),
             allowed_docks: Dock::ALL.to_vec(),
             on_move_dock: None,
@@ -1433,6 +1455,14 @@ impl DockPanel {
     /// Uses opaque `colors.surface` instead of `colors.chrome` while docked.
     pub fn surface(mut self) -> Self {
         self.use_surface = true;
+        self
+    }
+
+    /// Controls whether the docked panel draws its own 1px canvas-facing hairline (defaults to
+    /// `true`). Pass `false` when an adjacent [`DockSplitter`] already draws that 1px divider so
+    /// the boundary stays a single crisp hairline.
+    pub fn bordered(mut self, bordered: bool) -> Self {
+        self.bordered = bordered;
         self
     }
 
@@ -1612,9 +1642,9 @@ impl RenderOnce for DockPanel {
             .bg(bg)
             .border_color(theme.colors.border)
             .map(|el| match dock {
-                Dock::Left => el.border_r_1().h_full(),
-                Dock::Right => el.border_l_1().h_full(),
-                Dock::Bottom => el.border_t_1().w_full(),
+                Dock::Left => el.when(self.bordered, |el| el.border_r_1()).h_full(),
+                Dock::Right => el.when(self.bordered, |el| el.border_l_1()).h_full(),
+                Dock::Bottom => el.when(self.bordered, |el| el.border_t_1()).w_full(),
             })
             .child(header)
             .child(body)

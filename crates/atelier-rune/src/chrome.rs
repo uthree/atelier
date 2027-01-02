@@ -413,6 +413,7 @@ pub struct DockPanel {
     presentation: PanelPresentation,
     extent: Option<f32>,
     surface: bool,
+    bordered: bool,
     actions: Vec<El>,
     body: Option<El>,
 }
@@ -425,6 +426,7 @@ impl DockPanel {
             presentation,
             extent: None,
             surface: false,
+            bordered: true,
             actions: Vec::new(),
             body: None,
         }
@@ -439,6 +441,13 @@ impl DockPanel {
     /// Uses opaque `surface` fill instead of `chrome` while docked.
     pub fn surface(mut self) -> Self {
         self.surface = true;
+        self
+    }
+
+    /// Controls whether the docked panel draws its own 1px canvas-facing hairline (defaults to
+    /// `true`). Pass `false` when an adjacent [`DockSplitter`] already draws that 1px divider.
+    pub fn bordered(mut self, bordered: bool) -> Self {
+        self.bordered = bordered;
         self
     }
 
@@ -489,10 +498,14 @@ impl DockPanel {
             header = header.child(action);
         }
 
-        let border_sides = match dock {
-            Dock::Left => [0.0, at.hairline, 0.0, 0.0],
-            Dock::Right => [0.0, 0.0, 0.0, at.hairline],
-            Dock::Bottom => [at.hairline, 0.0, 0.0, 0.0],
+        let border_sides = if self.bordered {
+            match dock {
+                Dock::Left => [0.0, at.hairline, 0.0, 0.0],
+                Dock::Right => [0.0, 0.0, 0.0, at.hairline],
+                Dock::Bottom => [at.hairline, 0.0, 0.0, 0.0],
+            }
+        } else {
+            [0.0; 4]
         };
         let mut pane = col()
             .min_w(0.0)
@@ -535,24 +548,17 @@ impl DockSplitter {
         self
     }
 
-    /// Builds the splitter element.
+    /// Builds the 1px hairline splitter element (highlighted in accent while active).
     pub fn build(self, k: &Kit) -> El {
         let at = atelier(k);
         let vertical = !matches!(self.dock, Dock::Bottom);
-        let line = if self.active {
-            let bar = el().fill(at.accent);
-            if vertical {
-                bar.w(2.0).h_full()
-            } else {
-                bar.h(2.0).w_full()
-            }
-        } else {
-            el()
-        };
+        let color = if self.active { at.accent } else { at.border };
+        let thickness = if self.active { 2.0 } else { at.hairline };
+        let line = el().fill(color);
         if vertical {
-            row().w(6.0).h_full().center().child(line)
+            line.w(thickness).h_full()
         } else {
-            col().h(6.0).w_full().center().child(line)
+            line.h(thickness).w_full()
         }
     }
 }

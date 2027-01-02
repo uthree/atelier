@@ -4238,6 +4238,7 @@ export function dockPanel(
     presentation = "right",
     iconName = null,
     surface = false,
+    bordered = true,
     allowedDocks = ["left", "bottom", "right"],
     onMoveDock = null,
     onDetach = null,
@@ -4246,7 +4247,7 @@ export function dockPanel(
     labels = {},
   } = {},
 ) {
-  let state = { title, presentation, iconName, surface, allowedDocks, content };
+  let state = { title, presentation, iconName, surface, bordered, allowedDocks, content };
   const draw = () => {
     const detached = state.presentation === "detached";
     root.className = "at-dock-panel";
@@ -4255,6 +4256,7 @@ export function dockPanel(
     } else {
       root.classList.add("at-chrome", `at-dock-panel--${state.presentation}`);
       if (state.surface) root.classList.add("at-dock-panel--surface");
+      if (!state.bordered) root.classList.add("at-dock-panel--borderless");
     }
 
     const body = element("div", "at-dock-panel__body");

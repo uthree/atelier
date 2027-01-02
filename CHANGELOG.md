@@ -26,15 +26,17 @@ its code bumps the minor version while Atelier is below 1.0.
   - `DockLayout::presentation`, `DockLayout::close_detached`, `DockLayout::detached_panels`, and
     `DockLayout::default_size` / `DockConstraints::default_size`.
   - `DockPanel`: shared dockable panel container with a `density.title_bar` header, quick dock
-    move buttons, detach (`ExternalLink`), and close controls. When rendered with
-    `PanelPresentation::Detached`, it automatically omits the header and outer border so the body
-    fills a detached window edge-to-edge without a redundant double frame.
+    move buttons, detach (`ExternalLink`), close controls, and `.bordered(bool)` to avoid double
+    hairlines next to a `DockSplitter`. When rendered with `PanelPresentation::Detached`, it
+    automatically omits the header and outer border so the body fills a detached window
+    edge-to-edge without a redundant double frame.
   - `DetachedWindowFrame`: `WindowFrame` + `TitleBar` with a standard trailing "Dock back into
     window" button (`WindowRestore`) and a flush, zero-padding body.
-  - `DockSplitter`: draggable and keyboard-accessible (arrow keys + double-click/Enter/Space reset)
-    resize handle wired to `DockConstraints::resized`.
-  - `DockDropTarget`, `dock_drop_target`, and `DockDropOverlay` for drag-to-dock edge zones and
-    drag-outside-to-detach previews.
+  - `DockSplitter`: 1px-layout hairline divider with an overhanging 6px drag hit zone (Zed-style,
+    preserving full canvas area), arrow-key stepping, and double-click/Enter/Space reset wired to
+    `DockConstraints::resized`.
+  - `DockDropTarget`, `dock_drop_target`, and `DockDropOverlay` for flush edge-to-edge
+    drag-to-dock highlights and drag-outside-to-detach previews.
 - `atelier::terminal::TerminalFrame::flush(bool)` (`src/terminal/mod.rs`): drops outer rounding
   and border when hosted inside `DetachedWindowFrame` or a full-bleed `DockPanel`, preventing
   double frames around embedded terminals.

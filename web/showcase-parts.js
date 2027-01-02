@@ -587,7 +587,7 @@ card("Workspace", (section) => {
 
   const demoWrap = document.createElement("div");
   demoWrap.style.cssText =
-    "position:relative;display:flex;height:220px;border:1px solid var(--at-border);border-radius:var(--at-radius-md);overflow:hidden;background:var(--at-background);margin-top:var(--at-space-sm);";
+    "position:relative;display:flex;height:220px;border:1px solid var(--at-border);overflow:hidden;background:var(--at-background);margin-top:var(--at-space-sm);";
 
   const canvasEl = document.createElement("div");
   canvasEl.style.cssText =
@@ -620,7 +620,7 @@ card("Workspace", (section) => {
   const overlayEl = document.createElement("div");
   const detachedHost = document.createElement("div");
   detachedHost.style.cssText =
-    "height:210px;border:1px solid var(--at-border);border-radius:var(--at-radius-md);overflow:hidden;box-shadow:var(--at-shadow-medium);margin-top:var(--at-space-sm);";
+    "height:210px;border:1px solid var(--at-border);overflow:hidden;box-shadow:var(--at-shadow-medium);margin-top:var(--at-space-sm);";
 
   const makeTerminalBody = () => {
     const term = document.createElement("div");
@@ -657,6 +657,7 @@ card("Workspace", (section) => {
     title: "Agent",
     presentation: dockEdge,
     iconName: "sparkles",
+    bordered: false,
     allowedDocks: ["left", "right"],
     onMoveDock: (next) => {
       dockEdge = next;

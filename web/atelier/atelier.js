@@ -4354,3 +4354,302 @@ export function detachedWindowFrame(
     },
   };
 }
+
+/// Scores how well a multi-word `query` matches `text` as a case-insensitive subsequence,
+/// matching `atelier::palette::match_score`.
+export function matchScore(query, text) {
+  const words = String(query || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return 0;
+  const hay = [...String(text || "").toLowerCase()];
+  let total = 0;
+  for (const word of words) {
+    const needle = [...word.toLowerCase()];
+    let score = 0;
+    let prev = -1;
+    let from = 0;
+    for (const ch of needle) {
+      const idx = hay.indexOf(ch, from);
+      if (idx === -1) return null;
+      score += 1;
+      if (idx === 0) score += 6;
+      if (idx === 0 || /[\s/\-_:·(\[「（]/.test(hay[idx - 1])) score += 8;
+      if (prev !== -1 && idx === prev + 1) score += 5;
+      prev = idx;
+      from = idx + 1;
+    }
+    score -= Math.floor(hay.length / 4);
+    total += score;
+  }
+  return total;
+}
+
+/// Bilingual score matching `atelier::palette::best_score`.
+export function bestScore(query, drawn, alias = null) {
+  const a = matchScore(query, drawn);
+  const b = alias ? matchScore(query, alias) : null;
+  if (a !== null && b !== null) return Math.max(a, b);
+  return a ?? b;
+}
+
+/// Filters palette entries by descending score, preserving original order on ties.
+export function filterPaletteEntries(entries, query) {
+  const q = String(query || "").trim();
+  if (!q) return entries.map((_, i) => i);
+  const scored = [];
+  entries.forEach((entry, index) => {
+    const haystack = entry.group ? `${entry.group} ${entry.label}` : entry.label;
+    const score = bestScore(q, haystack, entry.alias || null);
+    if (score !== null) scored.push([index, score]);
+  });
+  scored.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  return scored.map(([index]) => index);
+}
+
+/// Opens a modal command palette matching `atelier::CommandPalette`.
+export function openCommandPalette({
+  entries = [],
+  placeholder = "Type a command…",
+  hint = "↑↓ navigate · Enter run · Esc close",
+  emptyMessage = (q) => `No commands match “${q}”`,
+  visibleRows = 9,
+  onRun = null,
+} = {}) {
+  const previousFocus = document.activeElement;
+  const backdrop = element("div", "at-palette-backdrop");
+  const sheet = element("div", "at-palette");
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-modal", "true");
+
+  const searchBar = element("div", "at-palette__search");
+  const input = element("input", "at-palette__input");
+  input.type = "text";
+  input.placeholder = placeholder;
+  searchBar.append(icon("search", { size: 15 }), input);
+
+  const list = element("div", "at-palette__list");
+  const footer = element("div", "at-palette__footer");
+  const hintEl = element("span", "", hint);
+  const countEl = element("span", "");
+  footer.append(hintEl, countEl);
+
+  sheet.append(searchBar, list, footer);
+  backdrop.append(sheet);
+  document.body.append(backdrop);
+
+  let selected = 0;
+  let matches = filterPaletteEntries(entries, "");
+
+  const close = () => {
+    backdrop.remove();
+    if (previousFocus instanceof HTMLElement) previousFocus.focus();
+  };
+
+  const runSelected = () => {
+    const idx = matches[selected];
+    const entry = idx != null ? entries[idx] : null;
+    if (!entry || entry.disabled) return;
+    close();
+    entry.onSelect?.();
+    onRun?.(entry.command ?? entry);
+  };
+
+  const draw = () => {
+    matches = filterPaletteEntries(entries, input.value);
+    if (selected >= matches.length) selected = Math.max(0, matches.length - 1);
+    countEl.textContent = `${matches.length} / ${entries.length}`;
+    list.replaceChildren();
+    if (!matches.length) {
+      list.append(element("div", "at-palette__empty", emptyMessage(input.value)));
+      return;
+    }
+    const half = Math.floor(visibleRows / 2);
+    const start = Math.min(Math.max(0, selected - half), Math.max(0, matches.length - visibleRows));
+    const slice = matches.slice(start, start + visibleRows);
+    slice.forEach((entryIdx, offset) => {
+      const pos = start + offset;
+      const entry = entries[entryIdx];
+      const row = element(
+        "button",
+        `at-palette__row${pos === selected ? " at-palette__row--selected" : ""}${entry.disabled ? " at-palette__row--disabled" : ""}`,
+      );
+      row.type = "button";
+      row.disabled = Boolean(entry.disabled);
+      const text = element("span", "at-palette__row-text");
+      if (entry.group) text.append(element("span", "at-palette__group", entry.group));
+      text.append(element("span", "at-palette__label", entry.label));
+      row.append(text);
+      if (entry.shortcut) row.append(element("kbd", "at-kbd", entry.shortcut));
+      row.addEventListener("mouseenter", () => {
+        selected = pos;
+        draw();
+      });
+      row.addEventListener("click", () => {
+        selected = pos;
+        runSelected();
+      });
+      list.append(row);
+    });
+  };
+
+  input.addEventListener("input", () => {
+    selected = 0;
+    draw();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (matches.length) selected = (selected + 1) % matches.length;
+      draw();
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (matches.length) selected = (selected - 1 + matches.length) % matches.length;
+      draw();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      runSelected();
+    }
+  });
+  backdrop.addEventListener("mousedown", (event) => {
+    if (event.target === backdrop) close();
+  });
+
+  draw();
+  input.focus();
+  return { close };
+}
+
+/// How many pinned title-bar menu categories fit in `windowWidth`, matching
+/// `atelier::app_menu::visible_pinned_count`.
+export function visiblePinnedCount(windowWidth, pinnedTotal) {
+  const maxVisible = windowWidth >= 900 ? pinnedTotal : windowWidth >= 760 ? 2 : windowWidth >= 640 ? 1 : 0;
+  return Math.min(pinnedTotal, maxVisible);
+}
+
+/// Mounts a responsive application menu bar (hamburger two-pane menu + width-responsive pinned
+/// title-bar dropdowns) matching `atelier::AppMenuHost`.
+export function appMenuBar(root, { sections = [], onRun = null, menuLabel = "Menu" } = {}) {
+  root.classList.add("at-app-menu-bar");
+  let openState = null;
+  let overlay = null;
+
+  const close = () => {
+    openState = null;
+    overlay?.remove();
+    overlay = null;
+    drawTriggers();
+  };
+
+  const renderOverlay = (anchorRect) => {
+    overlay?.remove();
+    if (!openState || !sections.length) return;
+    const panel = element("div", "at-app-menu");
+    panel.style.left = `${Math.max(8, Math.min(anchorRect.left, window.innerWidth - 260))}px`;
+    panel.style.top = `${anchorRect.bottom + 4}px`;
+
+    if (!openState.fromTitlebar) {
+      const rail = element("div", "at-app-menu__rail");
+      sections.forEach((sec, idx) => {
+        const btn = element("button", `at-app-menu__cat${idx === openState.section ? " at-app-menu__cat--active" : ""}`);
+        btn.type = "button";
+        btn.append(element("span", "", sec.label), icon("chevron-right", { size: 12 }));
+        btn.addEventListener("mouseenter", () => {
+          if (openState.section !== idx) {
+            openState.section = idx;
+            renderOverlay(anchorRect);
+          }
+        });
+        btn.addEventListener("click", () => {
+          openState.section = idx;
+          renderOverlay(anchorRect);
+        });
+        rail.append(btn);
+      });
+      panel.append(rail);
+    }
+
+    const col = element("div", "at-app-menu__commands");
+    const active = sections[openState.section] || sections[0];
+    for (const row of active.items || []) {
+      if (row === "separator") {
+        col.append(element("div", "at-menu-sep"));
+      } else if (row.heading) {
+        col.append(element("div", "at-caption", row.heading));
+      } else {
+        const item = element("button", `at-menu-item${row.danger ? " at-menu-item--danger" : ""}`);
+        item.type = "button";
+        item.disabled = Boolean(row.disabled);
+        const check = element("span", "at-menu-item__check");
+        if (row.checked) check.append(icon("check", { size: 12 }));
+        item.append(check, element("span", "at-menu-item__label", row.label));
+        if (row.shortcut) item.append(element("span", "at-menu-item__shortcut", row.shortcut));
+        item.addEventListener("click", () => {
+          close();
+          row.onSelect?.();
+          onRun?.(row.command ?? row);
+        });
+        col.append(item);
+      }
+    }
+    panel.append(col);
+    document.body.append(panel);
+    overlay = panel;
+  };
+
+  const hamburger = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+  hamburger.type = "button";
+  hamburger.dataset.tooltip = menuLabel;
+  hamburger.append(icon("menu", { size: 15 }));
+  hamburger.addEventListener("click", () => {
+    if (openState && !openState.fromTitlebar) {
+      close();
+    } else {
+      openState = { fromTitlebar: false, section: 0 };
+      drawTriggers();
+      renderOverlay(hamburger.getBoundingClientRect());
+    }
+  });
+
+  const drawTriggers = () => {
+    hamburger.classList.toggle("is-selected", Boolean(openState && !openState.fromTitlebar));
+    const pinned = sections.map((s, i) => (s.pinned ? i : -1)).filter((i) => i >= 0);
+    const visible = pinned.slice(0, visiblePinnedCount(window.innerWidth, pinned.length));
+    const nodes = [hamburger];
+    for (const idx of visible) {
+      const btn = element("button", "at-button at-button--ghost at-button--sm", sections[idx].label);
+      btn.type = "button";
+      btn.classList.toggle("is-selected", Boolean(openState && openState.fromTitlebar && openState.section === idx));
+      btn.addEventListener("click", () => {
+        if (openState && openState.fromTitlebar && openState.section === idx) {
+          close();
+        } else {
+          openState = { fromTitlebar: true, section: idx };
+          drawTriggers();
+          renderOverlay(btn.getBoundingClientRect());
+        }
+      });
+      btn.addEventListener("mouseenter", () => {
+        if (openState && openState.fromTitlebar && openState.section !== idx) {
+          openState.section = idx;
+          drawTriggers();
+          renderOverlay(btn.getBoundingClientRect());
+        }
+      });
+      nodes.push(btn);
+    }
+    root.replaceChildren(...nodes);
+  };
+
+  document.addEventListener("mousedown", (event) => {
+    if (openState && !root.contains(event.target) && !overlay?.contains(event.target)) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (openState && event.key === "Escape") close();
+  });
+  window.addEventListener("resize", drawTriggers);
+  drawTriggers();
+  return { close, refresh: drawTriggers };
+}

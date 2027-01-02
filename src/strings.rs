@@ -227,6 +227,14 @@ pub struct Strings {
     pub dock_right: SharedString,
     /// Label shown in the drop overlay when dragging a panel outside the window to detach it.
     pub drop_to_detach: SharedString,
+    /// Placeholder inside the command palette's search field.
+    pub palette_placeholder: SharedString,
+    /// Keyboard hint in the command palette's footer.
+    pub palette_hint: SharedString,
+    /// Shown in the command palette when no command matches; `{}` is the query.
+    pub palette_no_matches: SharedString,
+    /// Tooltip for the title-bar application menu (hamburger) button.
+    pub app_menu: SharedString,
 }
 
 impl Default for Strings {
@@ -383,6 +391,10 @@ impl Strings {
             dock_bottom: "Dock bottom".into(),
             dock_right: "Dock right".into(),
             drop_to_detach: "Release to open in separate window".into(),
+            palette_placeholder: "Type a command…".into(),
+            palette_hint: "↑↓ navigate · Enter run · Esc close".into(),
+            palette_no_matches: "No commands match “{}”".into(),
+            app_menu: "Menu".into(),
         }
     }
 
@@ -535,6 +547,10 @@ impl Strings {
             dock_bottom: "下に配置".into(),
             dock_right: "右に配置".into(),
             drop_to_detach: "離すと別ウィンドウで開く".into(),
+            palette_placeholder: "コマンドを検索…".into(),
+            palette_hint: "↑↓ 選択 · Enter 実行 · Esc 閉じる".into(),
+            palette_no_matches: "「{}」に一致するコマンドはありません".into(),
+            app_menu: "メニュー".into(),
         }
     }
 
@@ -552,6 +568,11 @@ impl Strings {
     /// [`Strings::nothing_matches`] with the search text put in.
     pub fn nothing_matches(&self, query: &str) -> SharedString {
         self.nothing_matches.replace("{}", query).into()
+    }
+
+    /// [`Strings::palette_no_matches`] with the query put in.
+    pub fn palette_no_matches(&self, query: &str) -> SharedString {
+        self.palette_no_matches.replace("{}", query).into()
     }
 
     /// [`Strings::settings_found`] with the count put in.

@@ -1,9 +1,11 @@
 //! Window chrome components (`TitleBar`, `Toolbar`, `Sidebar`, `StatusBar`, `WindowFrame`)
 //! with translucent frosted glass under `Direction::Glass` and safe-area support for Android/iOS.
 
-use rune::{El, TextStyle, col, el, row, text};
+use rune::{El, TextStyle, col, el, icon, row, text};
 use rune_kit::Kit;
 
+use crate::button::{Button, ControlSize};
+use crate::icons::IconName;
 use crate::theme::atelier;
 
 fn apply_chrome(mut node: El, k: &Kit) -> El {
@@ -618,5 +620,204 @@ impl DetachedWindowFrame {
                     .w_full()
                     .child(self.body),
             )
+    }
+}
+
+/// How many pinned title-bar menu categories fit in `window_width`, matching
+/// `atelier::app_menu::visible_pinned_count`.
+pub fn visible_pinned_count(window_width: f32, pinned_total: usize) -> usize {
+    let max_visible = if window_width >= 900.0 {
+        pinned_total
+    } else if window_width >= 760.0 {
+        2
+    } else if window_width >= 640.0 {
+        1
+    } else {
+        0
+    };
+    pinned_total.min(max_visible)
+}
+
+/// One row displayed inside a Rune [`CommandPalette`] sheet.
+#[derive(Clone, Debug)]
+pub struct PaletteEntry {
+    /// Section heading shown before the command label.
+    pub group: String,
+    /// Command label.
+    pub label: String,
+    /// Optional formatted shortcut hint.
+    pub shortcut: Option<String>,
+    /// Whether this row is highlighted as the active selection.
+    pub selected: bool,
+}
+
+impl PaletteEntry {
+    /// Creates an entry with `group` and `label`.
+    pub fn new(group: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            group: group.into(),
+            label: label.into(),
+            shortcut: None,
+            selected: false,
+        }
+    }
+
+    /// Attaches a formatted shortcut hint.
+    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
+        self.shortcut = Some(shortcut.into());
+        self
+    }
+
+    /// Marks this row as the currently highlighted match.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+}
+
+/// Modal command palette sheet mirroring `atelier::CommandPalette`.
+pub struct CommandPalette {
+    query: String,
+    placeholder: String,
+    hint: String,
+    entries: Vec<PaletteEntry>,
+}
+
+impl CommandPalette {
+    /// Creates a command palette with `entries`.
+    pub fn new(entries: Vec<PaletteEntry>) -> Self {
+        Self {
+            query: String::new(),
+            placeholder: "Type a command…".into(),
+            hint: "↑↓ navigate · Enter run · Esc close".into(),
+            entries,
+        }
+    }
+
+    /// Current query text shown in the search row.
+    pub fn query(mut self, query: impl Into<String>) -> Self {
+        self.query = query.into();
+        self
+    }
+
+    /// Placeholder shown when `query` is empty.
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Footer keyboard hint.
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = hint.into();
+        self
+    }
+
+    /// Builds the command palette sheet.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let search_text = if self.query.is_empty() {
+            text(self.placeholder)
+                .font(TextStyle::new(at.typography.size_sm, 400.0))
+                .color(at.text_faint)
+        } else {
+            text(self.query)
+                .font(TextStyle::new(at.typography.size_sm, 400.0))
+                .color(at.text)
+        };
+        let search_row = row()
+            .center_y()
+            .gap(8.0)
+            .px(12.0)
+            .py(10.0)
+            .border_sides([0.0, 0.0, at.hairline, 0.0], at.separator)
+            .child(icon(IconName::Search.icon(), 15.0).color(at.text_muted))
+            .child(search_text);
+
+        let mut list = col().px(4.0).py(4.0).gap(2.0);
+        for entry in &self.entries {
+            let mut item = row()
+                .center_y()
+                .px(10.0)
+                .py(6.0)
+                .clip_rounded(at.shape.radius_sm);
+            if entry.selected {
+                item = item.fill(at.selected);
+            }
+            let mut left = row().center_y().gap(8.0);
+            if !entry.group.is_empty() {
+                left = left.child(
+                    text(entry.group.clone())
+                        .font(TextStyle::new(at.typography.size_xs, 400.0))
+                        .color(at.text_muted),
+                );
+            }
+            left = left.child(
+                text(entry.label.clone())
+                    .font(TextStyle::new(at.typography.size_sm, 400.0))
+                    .color(at.text),
+            );
+            item = item.child(left).child(el().grow(1.0));
+            if let Some(shortcut) = &entry.shortcut {
+                item = item.child(crate::display::Kbd::new(shortcut.clone()).build(k));
+            }
+            list = list.child(item);
+        }
+
+        let footer = row()
+            .center_y()
+            .px(12.0)
+            .py(7.0)
+            .border_sides([at.hairline, 0.0, 0.0, 0.0], at.separator)
+            .child(
+                text(self.hint)
+                    .font(TextStyle::new(at.typography.size_xs, 400.0))
+                    .color(at.text_muted),
+            )
+            .child(el().grow(1.0))
+            .child(
+                text(format!("{}", self.entries.len()))
+                    .font(TextStyle::new(at.typography.size_xs, 400.0))
+                    .color(at.text_muted),
+            );
+
+        col()
+            .w(540.0)
+            .fill(at.overlay)
+            .border(at.hairline, at.border)
+            .clip_rounded(at.shape.radius_lg)
+            .child(search_row)
+            .child(list)
+            .child(footer)
+    }
+}
+
+/// Title-bar application menu strip (hamburger + responsive pinned category buttons) mirroring
+/// `atelier::AppMenuHost::render_titlebar_controls`.
+pub struct AppMenuBar {
+    pinned_labels: Vec<String>,
+    window_width: f32,
+}
+
+impl AppMenuBar {
+    /// Creates an application menu strip with `pinned_labels` and the current `window_width`.
+    pub fn new(pinned_labels: Vec<String>, window_width: f32) -> Self {
+        Self {
+            pinned_labels,
+            window_width,
+        }
+    }
+
+    /// Builds the title-bar menu strip.
+    pub fn build(self, k: &Kit) -> El {
+        let count = visible_pinned_count(self.window_width, self.pinned_labels.len());
+        let mut strip = row().center_y().gap(2.0).child(
+            Button::icon_only(IconName::Menu)
+                .size(ControlSize::Small)
+                .build(k),
+        );
+        for label in self.pinned_labels.into_iter().take(count) {
+            strip = strip.child(Button::new(label).ghost().size(ControlSize::Small).build(k));
+        }
+        strip
     }
 }

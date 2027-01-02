@@ -14,6 +14,35 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased — Command palette, application menu bar & portable keymap engine
+
+### Added
+
+- `atelier::keymap` (`src/keymap.rs`):
+  - Portable keymap engine shared by Auris Studio and Montage: `CommandSpec`, `Keymap`
+    (override-only persistence distinguishing shipped defaults from deliberately unbound
+    commands), `normalize_portable`, `expand_portable`, `is_valid_keystroke`,
+    `keystroke_to_portable`, `format_keystroke`, conflict detection (`Keymap::conflicts`), and
+    live keystroke dispatch (`Keymap::match_keystroke`).
+- `atelier::palette` (`src/palette.rs`):
+  - Data-driven `CommandPalette<C>` and `PaletteEntry<C>` backed by an IME-safe
+    `TextInput::completing(true)`, bilingual subsequence scoring (`match_score`, `best_score`,
+    `filter_entries`), sliding viewport (`visible_window`), wrap-around stepping
+    (`step_selection`), and focus restoration on close.
+- `atelier::app_menu` (`src/app_menu.rs`):
+  - `AppMenuModel<C>`, `AppMenuSection<C>`, `AppMenuHost<C>`, and `OpenAppMenu` reusing
+    `MenuModel<C>` to drive a two-pane hamburger menu, width-responsive pinned title-bar
+    dropdowns (`visible_pinned_count`) with hover switching and keyboard stepping
+    (`stepped_section`, `stepped_row`), and macOS native menu export (`to_gpui_menus`).
+- `Strings` (`src/strings.rs`): localised English and Japanese labels for
+  `palette_placeholder`, `palette_hint`, `palette_no_matches`, and `app_menu`.
+- Web kit (`web/atelier/atelier.css`, `web/atelier/atelier.js`, `web/showcase-parts.js`):
+  - `.at-palette*` / `.at-app-menu*` styles, `matchScore`, `bestScore`, `filterPaletteEntries`,
+    `openCommandPalette`, `visiblePinnedCount`, and `appMenuBar`, with an interactive showcase
+    card.
+- Rune kit (`crates/atelier-rune/src/chrome.rs`, `crates/atelier-rune/src/lib.rs`):
+  - `PaletteEntry`, `CommandPalette`, `AppMenuBar`, and `visible_pinned_count`.
+
 ## Unreleased — Detached panel windows, dock panel chrome, splitters & double-frame prevention
 
 ### Added

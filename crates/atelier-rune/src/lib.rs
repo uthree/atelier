@@ -36,8 +36,9 @@ pub mod theme;
 
 pub use button::{Button, ButtonVariant, ControlSize};
 pub use chrome::{
-    DetachedWindowFrame, Dock, DockPanel, DockSplitter, PanelPresentation, Sidebar, SidebarEdge,
-    StatusBar, TitleBar, Toolbar, WindowFrame,
+    AppMenuBar, CommandPalette, DetachedWindowFrame, Dock, DockPanel, DockSplitter, PaletteEntry,
+    PanelPresentation, Sidebar, SidebarEdge, StatusBar, TitleBar, Toolbar, WindowFrame,
+    visible_pinned_count,
 };
 pub use controls::{Card, Knob, ListItem, OptionCard, Rating, rating_after_press};
 pub use display::{
@@ -61,8 +62,9 @@ pub mod prelude {
     };
     pub use crate::button::{Button, ButtonVariant, ControlSize};
     pub use crate::chrome::{
-        DetachedWindowFrame, Dock, DockPanel, DockSplitter, PanelPresentation, Sidebar,
-        SidebarEdge, StatusBar, TitleBar, Toolbar, WindowFrame,
+        AppMenuBar, CommandPalette, DetachedWindowFrame, Dock, DockPanel, DockSplitter,
+        PaletteEntry, PanelPresentation, Sidebar, SidebarEdge, StatusBar, TitleBar, Toolbar,
+        WindowFrame, visible_pinned_count,
     };
     pub use crate::controls::{Card, Knob, ListItem, OptionCard, Rating, rating_after_press};
     pub use crate::display::{

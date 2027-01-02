@@ -1,6 +1,6 @@
 // The parts taken from Auris Studio in December 2026, as the gpui example `studio_parts` shows
 // them: one card each, added to the showcase's component gallery.
-import { addableGroup, armLatch, banner, chromaWheel, contextMenu, detachedWindowFrame, dockDropOverlay, dockPanel, dockSplitter, dockSwitches, modeChip, openDialog, dropZone, hydrate, pathField, projectTabBar, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
+import { addableGroup, appMenuBar, armLatch, banner, chromaWheel, contextMenu, detachedWindowFrame, dockDropOverlay, dockPanel, dockSplitter, dockSwitches, modeChip, openCommandPalette, openDialog, dropZone, hydrate, pathField, projectTabBar, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
 
 const gallery = document.querySelector('[data-view="components"] .gallery');
 
@@ -708,4 +708,80 @@ card("Workspace", (section) => {
   syncWorkspaceDemo();
 
   section.append(tabsEl, switchesEl, statusEl, demoWrap, detachedHost);
+});
+
+// CommandPalette + AppMenuBar: bilingual fuzzy search & responsive title-bar menus.
+card("Command palette & App menu", (section) => {
+  const said = document.createElement("p");
+  said.className = "at-muted";
+  said.textContent = "Open the command palette or use the hamburger / pinned menu bar.";
+
+  const menuHost = document.createElement("div");
+  appMenuBar(menuHost, {
+    sections: [
+      {
+        label: "File",
+        pinned: true,
+        items: [
+          { label: "New Project", shortcut: "Ctrl+N", command: "file.new" },
+          { label: "Save", shortcut: "Ctrl+S", command: "file.save" },
+          "separator",
+          { label: "Export…", shortcut: "Ctrl+E", command: "file.export" },
+        ],
+      },
+      {
+        label: "Edit",
+        pinned: true,
+        items: [
+          { label: "Undo", shortcut: "Ctrl+Z", command: "edit.undo" },
+          { label: "Redo", shortcut: "Ctrl+Shift+Z", command: "edit.redo" },
+        ],
+      },
+      {
+        label: "View",
+        pinned: true,
+        items: [
+          { label: "Inspector", checked: true, command: "view.inspector" },
+          { label: "Command Palette", shortcut: "Ctrl+Shift+P", command: "view.palette" },
+        ],
+      },
+      {
+        label: "Transport",
+        pinned: false,
+        items: [
+          { label: "Play / Pause", shortcut: "Space", command: "transport.play" },
+        ],
+      },
+    ],
+    onRun: (cmd) => {
+      said.textContent = `Menu ran: ${cmd}`;
+    },
+  });
+
+  const openPalette = () =>
+    openCommandPalette({
+      entries: [
+        { command: "file.save", group: "File", label: "Save Project", shortcut: "Ctrl+S", alias: "ファイル 保存" },
+        { command: "file.export", group: "ファイル", label: "書き出し", shortcut: "Ctrl+E", alias: "File Export Video" },
+        { command: "edit.undo", group: "Edit", label: "Undo", shortcut: "Ctrl+Z" },
+        { command: "view.theme", group: "View", label: "Toggle Dark / Light", shortcut: "Ctrl+Shift+T" },
+      ],
+      onRun: (cmd) => {
+        said.textContent = `Palette ran: ${cmd}`;
+      },
+    });
+
+  const trigger = document.createElement("button");
+  trigger.className = "at-button";
+  trigger.innerHTML = `<span data-icon="search"></span>Open Command Palette`;
+  trigger.addEventListener("click", openPalette);
+
+  const row = document.createElement("div");
+  row.className = "row";
+  row.append(menuHost, trigger);
+  section.append(row, said);
+
+  if (new URLSearchParams(location.search).has("palette")) {
+    requestAnimationFrame(openPalette);
+  }
 });

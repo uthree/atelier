@@ -14,6 +14,43 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased — Detached panel windows, dock panel chrome, splitters & double-frame prevention
+
+### Added
+
+- `atelier::workspace` (`src/workspace.rs`):
+  - `PanelPresentation` (`Docked(Dock)` / `Detached`), `DetachedCloseAction` (`Reattach` default,
+    `ReattachClosed`, `Hide`), `DetachedLifecycle` (`CloseWithMain` default, `Independent`),
+    `DetachedWindowPolicy`, and `detached_window_options` standardising detached panel window
+    geometry and lifecycle.
+  - `DockLayout::presentation`, `DockLayout::close_detached`, `DockLayout::detached_panels`, and
+    `DockLayout::default_size` / `DockConstraints::default_size`.
+  - `DockPanel`: shared dockable panel container with a `density.title_bar` header, quick dock
+    move buttons, detach (`ExternalLink`), close controls, and `.bordered(bool)` to avoid double
+    hairlines next to a `DockSplitter`. When rendered with `PanelPresentation::Detached`, it
+    automatically omits the header and outer border so the body fills a detached window
+    edge-to-edge without a redundant double frame.
+  - `DetachedWindowFrame`: `WindowFrame` + `TitleBar` with a standard trailing "Dock back into
+    window" button (`WindowRestore`) and a flush, zero-padding body.
+  - `DockSplitter`: 1px-layout hairline divider with an overhanging 6px drag hit zone (Zed-style,
+    preserving full canvas area), arrow-key stepping, and double-click/Enter/Space reset wired to
+    `DockConstraints::resized`.
+  - `DockDropTarget`, `dock_drop_target`, and `DockDropOverlay` for flush edge-to-edge
+    drag-to-dock highlights and drag-outside-to-detach previews.
+- `atelier::terminal::TerminalFrame::flush(bool)` (`src/terminal/mod.rs`): drops outer rounding
+  and border when hosted inside `DetachedWindowFrame` or a full-bleed `DockPanel`, preventing
+  double frames around embedded terminals.
+- `Strings` (`src/strings.rs`): localised English and Japanese labels for `detach_panel`,
+  `reattach_panel`, `close_panel`, `dock_left`, `dock_bottom`, `dock_right`, and `drop_to_detach`.
+- Web kit (`web/atelier/atelier.css`, `web/atelier/atelier.js`, `web/showcase-parts.js`):
+  - `.at-terminal--flush`, `.at-dock-panel` (`--left`/`--right`/`--bottom`/`--detached`),
+    `.at-dock-splitter`, `.at-dock-drop-overlay`, `.at-detached-window`, and matching JS helpers
+    (`resizedDock`, `dockDropTarget`, `dockDropOverlay`, `dockSplitter`, `dockPanel`,
+    `detachedWindowFrame`) with an interactive showcase demo.
+- Rune kit (`crates/atelier-rune/src/chrome.rs`, `crates/atelier-rune/src/lib.rs`):
+  - `Dock`, `PanelPresentation`, `DockPanel`, `DockSplitter`, and `DetachedWindowFrame` mirroring
+    the same flush-when-detached behaviour.
+
 ## Unreleased — Data-driven right-click context menus (`MenuModel`, `MenuHost`)
 
 ### Added

@@ -4067,3 +4067,290 @@ export function projectTabBar(root, { tabs = [], hideWhenSingle = true, onSelect
     },
   };
 }
+
+const DOCK_DEFAULTS = {
+  minSide: 180,
+  maxSide: 520,
+  minBottom: 120,
+  maxBottom: 720,
+  defaultLeft: 240,
+  defaultBottom: 260,
+  defaultRight: 280,
+};
+
+/// Computes a dock's clamped size after dragging its divider by `delta`, matching
+/// `atelier::workspace::DockConstraints::resized`.
+export function resizedDock(dock, startSize, delta, available, constraints = DOCK_DEFAULTS) {
+  const c = { ...DOCK_DEFAULTS, ...constraints };
+  const isSide = dock !== "bottom";
+  const wanted = dock === "left" ? startSize + delta : startSize - delta;
+  const floor = isSide ? c.minSide : c.minBottom;
+  const ceiling = isSide ? Math.min(c.maxSide, available) : available;
+  return Math.max(floor, Math.min(Math.max(floor, ceiling), wanted));
+}
+
+/// Resolves which dock edge (or `"detach"` when dragged outside) `pointer` hits relative to
+/// `bounds`, matching `atelier::workspace::dock_drop_target`.
+export function dockDropTarget(pointer, bounds, { edgeRatio = 0.22, minEdge = 72, maxEdge = 220, detachMargin = 24 } = {}) {
+  if (bounds.width <= 0 || bounds.height <= 0) return null;
+  const { x, y } = pointer;
+  const right = bounds.x + bounds.width;
+  const bottom = bounds.y + bounds.height;
+  if (
+    x < bounds.x - detachMargin ||
+    x > right + detachMargin ||
+    y < bounds.y - detachMargin ||
+    y > bottom + detachMargin
+  ) {
+    return "detach";
+  }
+  if (x < bounds.x || x > right || y < bounds.y || y > bottom) return null;
+
+  const sideBand = Math.max(minEdge, Math.min(maxEdge, bounds.width * edgeRatio));
+  const bottomBand = Math.max(minEdge, Math.min(maxEdge, bounds.height * edgeRatio));
+  const distLeft = x - bounds.x;
+  const distRight = right - x;
+  const distBottom = bottom - y;
+
+  if (distLeft <= sideBand && distLeft <= distRight && distLeft <= distBottom) return "left";
+  if (distRight <= sideBand && distRight <= distBottom) return "right";
+  if (distBottom <= bottomBand) return "bottom";
+  return null;
+}
+
+/// Visual drop-target overlay matching `atelier::workspace::DockDropOverlay`.
+export function dockDropOverlay(root, { target = null, previewSize = null, detachLabel = "Release to open in separate window" } = {}) {
+  root.classList.add("at-dock-drop-overlay");
+  let state = { target, previewSize, detachLabel };
+  const draw = () => {
+    if (!state.target) {
+      root.hidden = true;
+      root.replaceChildren();
+      return;
+    }
+    root.hidden = false;
+    if (state.target === "detach") {
+      const wrap = element("div", "at-dock-drop-overlay__detach");
+      const card = element("div", "at-dock-drop-overlay__detach-card");
+      card.append(icon("external-link", { size: 16 }), document.createTextNode(state.detachLabel));
+      wrap.append(card);
+      root.replaceChildren(wrap);
+      return;
+    }
+    const zone = element("div", "at-dock-drop-overlay__zone");
+    zone.dataset.target = state.target;
+    if (state.previewSize != null) {
+      zone.style.setProperty("--_preview-size", `${state.previewSize}px`);
+    }
+    root.replaceChildren(zone);
+  };
+  draw();
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      draw();
+    },
+  };
+}
+
+/// Draggable and keyboard-accessible dock resize handle matching
+/// `atelier::workspace::DockSplitter`.
+export function dockSplitter(
+  el,
+  { dock = "left", size = 240, available = 600, constraints = DOCK_DEFAULTS, step = 16, onResize, onReset } = {},
+) {
+  let state = { dock, size, available, constraints, step };
+  const syncClass = () => {
+    const vertical = state.dock !== "bottom";
+    el.className = `at-dock-splitter ${vertical ? "at-dock-splitter--vertical" : "at-dock-splitter--horizontal"}`;
+    el.setAttribute("role", "separator");
+    el.setAttribute("aria-orientation", vertical ? "vertical" : "horizontal");
+    el.tabIndex = 0;
+  };
+  syncClass();
+
+  el.addEventListener("dblclick", () => {
+    onReset?.();
+    el.dispatchEvent(new CustomEvent("atelier:dock-reset", { bubbles: true, detail: { dock: state.dock } }));
+  });
+
+  el.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startCoord = state.dock === "bottom" ? event.clientY : event.clientX;
+    const startSize = state.size;
+    el.dataset.dragging = "true";
+    el.setPointerCapture?.(event.pointerId);
+
+    const onMove = (moveEvent) => {
+      const coord = state.dock === "bottom" ? moveEvent.clientY : moveEvent.clientX;
+      const next = resizedDock(state.dock, startSize, coord - startCoord, state.available, state.constraints);
+      state.size = next;
+      onResize?.(next);
+      el.dispatchEvent(new CustomEvent("atelier:dock-resize", { bubbles: true, detail: { dock: state.dock, size: next } }));
+    };
+    const onUp = () => {
+      delete el.dataset.dragging;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  });
+
+  el.addEventListener("keydown", (event) => {
+    const isSide = state.dock !== "bottom";
+    let delta = null;
+    if (isSide && event.key === "ArrowLeft") delta = -state.step;
+    else if (isSide && event.key === "ArrowRight") delta = state.step;
+    else if (!isSide && event.key === "ArrowUp") delta = -state.step;
+    else if (!isSide && event.key === "ArrowDown") delta = state.step;
+    else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      onReset?.();
+      return;
+    }
+    if (delta != null) {
+      event.preventDefault();
+      const next = resizedDock(state.dock, state.size, delta, state.available, state.constraints);
+      state.size = next;
+      onResize?.(next);
+    }
+  });
+
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      syncClass();
+    },
+  };
+}
+
+/// Standard dockable workspace panel matching `atelier::workspace::DockPanel`.
+/// When `presentation` is `"detached"`, the panel header and outer border are omitted so the body
+/// renders flush inside a `detachedWindowFrame` without a double frame.
+export function dockPanel(
+  root,
+  {
+    title = "",
+    presentation = "right",
+    iconName = null,
+    surface = false,
+    bordered = true,
+    allowedDocks = ["left", "bottom", "right"],
+    onMoveDock = null,
+    onDetach = null,
+    onClose = null,
+    content = null,
+    labels = {},
+  } = {},
+) {
+  let state = { title, presentation, iconName, surface, bordered, allowedDocks, content };
+  const draw = () => {
+    const detached = state.presentation === "detached";
+    root.className = "at-dock-panel";
+    if (detached) {
+      root.classList.add("at-dock-panel--detached");
+    } else {
+      root.classList.add("at-chrome", `at-dock-panel--${state.presentation}`);
+      if (state.surface) root.classList.add("at-dock-panel--surface");
+      if (!state.bordered) root.classList.add("at-dock-panel--borderless");
+    }
+
+    const body = element("div", "at-dock-panel__body");
+    if (state.content) body.append(state.content);
+
+    if (detached) {
+      root.replaceChildren(body);
+      return;
+    }
+
+    const header = element("div", "at-dock-panel__header");
+    const titleWrap = element("div", "at-dock-panel__title");
+    if (state.iconName) titleWrap.append(icon(state.iconName, { size: 14 }));
+    titleWrap.append(element("span", "at-dock-panel__title-text", state.title));
+    header.append(titleWrap);
+
+    const actions = element("div", "at-dock-panel__actions");
+    if (onMoveDock) {
+      const dockIcons = { left: "sidebar-left", bottom: "chevron-down", right: "sidebar-right" };
+      const dockLabels = {
+        left: labels.dockLeft || "Dock left",
+        bottom: labels.dockBottom || "Dock bottom",
+        right: labels.dockRight || "Dock right",
+      };
+      for (const target of state.allowedDocks) {
+        if (target === state.presentation) continue;
+        const btn = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+        btn.type = "button";
+        btn.dataset.tooltip = dockLabels[target];
+        btn.append(icon(dockIcons[target], { size: 14 }));
+        btn.addEventListener("click", () => onMoveDock(target));
+        actions.append(btn);
+      }
+    }
+    if (onDetach) {
+      const btn = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+      btn.type = "button";
+      btn.dataset.tooltip = labels.detach || "Open in separate window";
+      btn.append(icon("external-link", { size: 14 }));
+      btn.addEventListener("click", () => onDetach());
+      actions.append(btn);
+    }
+    if (onClose) {
+      const btn = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+      btn.type = "button";
+      btn.dataset.tooltip = labels.close || "Close panel";
+      btn.append(icon("close", { size: 14 }));
+      btn.addEventListener("click", () => onClose());
+      actions.append(btn);
+    }
+    if (actions.childElementCount > 0) header.append(actions);
+    root.replaceChildren(header, body);
+  };
+  draw();
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      draw();
+    },
+  };
+}
+
+/// Detached panel window root matching `atelier::workspace::DetachedWindowFrame`: combines a
+/// title bar (with trailing re-attach button) and a flush zero-padding body.
+export function detachedWindowFrame(
+  root,
+  { title = "", onReattach = null, content = null, labels = {} } = {},
+) {
+  root.classList.add("at-detached-window");
+  let state = { title, content };
+  const draw = () => {
+    const bar = element("header", "at-title-bar at-chrome");
+    const leading = element("div", "at-title-bar__side");
+    const heading = element("div", "at-title-bar__title", state.title);
+    const trailing = element("div", "at-title-bar__side at-title-bar__side--end");
+    if (onReattach) {
+      const btn = element("button", "at-button at-button--ghost at-button--sm at-button--icon");
+      btn.type = "button";
+      btn.dataset.tooltip = labels.reattach || "Dock back into window";
+      btn.append(icon("window-restore", { size: 14 }));
+      btn.addEventListener("click", () => onReattach());
+      trailing.append(btn);
+    }
+    bar.append(leading, heading, trailing);
+
+    const body = element("div", "at-detached-window__body");
+    if (state.content) body.append(state.content);
+    root.replaceChildren(bar, body);
+  };
+  draw();
+  return {
+    update(next = {}) {
+      state = { ...state, ...next };
+      draw();
+    },
+  };
+}

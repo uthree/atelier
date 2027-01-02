@@ -213,6 +213,20 @@ pub struct Strings {
     pub search_conversations: SharedString,
     /// A button that opens more actions.
     pub more_actions: SharedString,
+    /// Tooltip for detaching a docked panel into an independent window.
+    pub detach_panel: SharedString,
+    /// Tooltip for docking a detached panel back into the main workspace window.
+    pub reattach_panel: SharedString,
+    /// Tooltip for closing a workspace panel.
+    pub close_panel: SharedString,
+    /// Tooltip for moving a panel to the left dock.
+    pub dock_left: SharedString,
+    /// Tooltip for moving a panel to the bottom dock.
+    pub dock_bottom: SharedString,
+    /// Tooltip for moving a panel to the right dock.
+    pub dock_right: SharedString,
+    /// Label shown in the drop overlay when dragging a panel outside the window to detach it.
+    pub drop_to_detach: SharedString,
 }
 
 impl Default for Strings {
@@ -362,6 +376,13 @@ impl Strings {
             no_conversations: "No conversations yet".into(),
             search_conversations: "Search conversations".into(),
             more_actions: "More actions".into(),
+            detach_panel: "Open in separate window".into(),
+            reattach_panel: "Dock back into window".into(),
+            close_panel: "Close panel".into(),
+            dock_left: "Dock left".into(),
+            dock_bottom: "Dock bottom".into(),
+            dock_right: "Dock right".into(),
+            drop_to_detach: "Release to open in separate window".into(),
         }
     }
 
@@ -507,6 +528,13 @@ impl Strings {
             no_conversations: "会話はまだありません".into(),
             search_conversations: "会話を検索".into(),
             more_actions: "その他の操作".into(),
+            detach_panel: "別ウィンドウで開く".into(),
+            reattach_panel: "メインウィンドウに戻す".into(),
+            close_panel: "パネルを閉じる".into(),
+            dock_left: "左に配置".into(),
+            dock_bottom: "下に配置".into(),
+            dock_right: "右に配置".into(),
+            drop_to_detach: "離すと別ウィンドウで開く".into(),
         }
     }
 

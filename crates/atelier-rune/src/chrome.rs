@@ -384,3 +384,233 @@ impl WindowFrame {
         root
     }
 }
+
+/// Workspace edge a [`DockPanel`] can be docked to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Dock {
+    /// Leading (left) side column.
+    Left,
+    /// Horizontal strip along the bottom edge.
+    Bottom,
+    /// Trailing (right) side column.
+    #[default]
+    Right,
+}
+
+/// How a [`DockPanel`] is hosted: docked inside a workspace edge or detached in its own window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PanelPresentation {
+    /// Docked along one edge of the workspace window.
+    Docked(Dock),
+    /// Hosted in an independent window wrapped by [`DetachedWindowFrame`].
+    Detached,
+}
+
+/// Standard dockable workspace panel with shared header and automatic double-frame suppression
+/// when [`PanelPresentation::Detached`].
+pub struct DockPanel {
+    title: String,
+    presentation: PanelPresentation,
+    extent: Option<f32>,
+    surface: bool,
+    actions: Vec<El>,
+    body: Option<El>,
+}
+
+impl DockPanel {
+    /// Creates a panel titled `title` for `presentation`.
+    pub fn new(title: impl Into<String>, presentation: PanelPresentation) -> Self {
+        Self {
+            title: title.into(),
+            presentation,
+            extent: None,
+            surface: false,
+            actions: Vec::new(),
+            body: None,
+        }
+    }
+
+    /// Sets the docked width (for left/right) or height (for bottom) in points.
+    pub fn extent(mut self, extent: f32) -> Self {
+        self.extent = Some(extent);
+        self
+    }
+
+    /// Uses opaque `surface` fill instead of `chrome` while docked.
+    pub fn surface(mut self) -> Self {
+        self.surface = true;
+        self
+    }
+
+    /// Adds a trailing header action shown while docked.
+    pub fn action(mut self, action: El) -> Self {
+        self.actions.push(action);
+        self
+    }
+
+    /// Sets the panel body element.
+    pub fn body(mut self, body: El) -> Self {
+        self.body = Some(body);
+        self
+    }
+
+    /// Builds the panel element.
+    pub fn build(self, k: &Kit) -> El {
+        let body = col().grow(1.0).min_w(0.0).min_h(0.0).w_full().h_full();
+        let body = match self.body {
+            Some(content) => body.child(content),
+            None => body,
+        };
+
+        let PanelPresentation::Docked(dock) = self.presentation else {
+            // Detached windows already own the outer frame and TitleBar: render body flush
+            // edge-to-edge without a duplicate header or inner border.
+            return body;
+        };
+
+        let at = atelier(k);
+        let mut header = row()
+            .w_full()
+            .h(at.density.title_bar)
+            .center_y()
+            .px(at.spacing.sm)
+            .gap(at.spacing.xs)
+            .border_sides([0.0, 0.0, at.hairline, 0.0], at.separator)
+            .child(
+                text(self.title)
+                    .font(TextStyle::new(
+                        at.typography.size_sm,
+                        at.typography.label_weight,
+                    ))
+                    .color(at.text)
+                    .grow(1.0),
+            );
+        for action in self.actions {
+            header = header.child(action);
+        }
+
+        let border_sides = match dock {
+            Dock::Left => [0.0, at.hairline, 0.0, 0.0],
+            Dock::Right => [0.0, 0.0, 0.0, at.hairline],
+            Dock::Bottom => [at.hairline, 0.0, 0.0, 0.0],
+        };
+        let mut pane = col()
+            .min_w(0.0)
+            .min_h(0.0)
+            .border_sides(border_sides, at.border)
+            .child(header)
+            .child(body);
+        pane = match (dock, self.extent) {
+            (Dock::Left | Dock::Right, Some(w)) => pane.w(w).h_full(),
+            (Dock::Left | Dock::Right, None) => pane.h_full(),
+            (Dock::Bottom, Some(h)) => pane.w_full().h(h),
+            (Dock::Bottom, None) => pane.w_full(),
+        };
+        if self.surface {
+            pane.fill(at.surface)
+        } else {
+            apply_chrome(pane, k)
+        }
+    }
+}
+
+/// Visual resize divider separating a docked panel from the central canvas.
+pub struct DockSplitter {
+    dock: Dock,
+    active: bool,
+}
+
+impl DockSplitter {
+    /// Creates a splitter for `dock`.
+    pub fn new(dock: Dock) -> Self {
+        Self {
+            dock,
+            active: false,
+        }
+    }
+
+    /// Highlights the splitter while hovered or actively dragged.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    /// Builds the splitter element.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let vertical = !matches!(self.dock, Dock::Bottom);
+        let line = if self.active {
+            let bar = el().fill(at.accent);
+            if vertical {
+                bar.w(2.0).h_full()
+            } else {
+                bar.h(2.0).w_full()
+            }
+        } else {
+            el()
+        };
+        if vertical {
+            row().w(6.0).h_full().center().child(line)
+        } else {
+            col().h(6.0).w_full().center().child(line)
+        }
+    }
+}
+
+/// Root frame for a detached panel window: [`TitleBar`] over a flush, zero-padding body so
+/// detached panels never render a redundant double frame.
+pub struct DetachedWindowFrame {
+    title: String,
+    leading: Vec<El>,
+    trailing: Vec<El>,
+    body: El,
+}
+
+impl DetachedWindowFrame {
+    /// Creates a detached window frame around `body`.
+    pub fn new(title: impl Into<String>, body: El) -> Self {
+        Self {
+            title: title.into(),
+            leading: Vec::new(),
+            trailing: Vec::new(),
+            body,
+        }
+    }
+
+    /// Adds a leading control to the detached title bar.
+    pub fn leading(mut self, child: El) -> Self {
+        self.leading.push(child);
+        self
+    }
+
+    /// Adds a trailing control (such as a re-attach button) to the detached title bar.
+    pub fn trailing(mut self, child: El) -> Self {
+        self.trailing.push(child);
+        self
+    }
+
+    /// Builds the detached window frame.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let mut bar = TitleBar::new().title(self.title);
+        for child in self.leading {
+            bar = bar.leading(child);
+        }
+        for child in self.trailing {
+            bar = bar.trailing(child);
+        }
+        col()
+            .w_full()
+            .h_full()
+            .fill(at.background)
+            .child(bar.build(k))
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .min_h(0.0)
+                    .w_full()
+                    .child(self.body),
+            )
+    }
+}

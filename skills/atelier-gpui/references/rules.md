@@ -141,6 +141,22 @@ the direction sets `capsule_controls` (Glass) or for intentional pills.
   sit side by side from `density.split_width` and stack below it, controls under the view.
   Fold the navigation sidebar away below `density.sidebar_width` of window. Measure the region
   for the first and the window for the second; never pick your own breakpoint.
+- **Docked panels and detached windows**:
+  - Use `workspace::DockPanel` with `DockLayout::presentation(panel)` for dockable side and bottom
+    panels, and `workspace::DockSplitter` on the canvas-facing edge so resizing follows
+    `DockConstraints` (double-click or Enter/Space resets to default, arrow keys step).
+  - **No double frames when detached.** A detached panel's OS window already supplies the outer
+    frame and `TitleBar`. Host it in `workspace::DetachedWindowFrame` (which puts the panel title
+    in `TitleBar` and a standard "Dock back into window" button at the trailing end) and render
+    its body flush edge-to-edge with zero outer padding, zero radius, and zero inner border.
+    `DockPanel` enforces this automatically for `PanelPresentation::Detached`, and full-panel
+    embedded surfaces such as `TerminalFrame` take `.flush(true)` so they never draw a second
+    rounded border inside the window frame.
+  - **Standard detached lifecycle (`DetachedWindowPolicy`)**: closing a detached window re-attaches
+    and shows the panel in its return dock by default (`DetachedCloseAction::Reattach`), and
+    closing the main workspace window closes its detached windows (`DetachedLifecycle::CloseWithMain`).
+    Use `workspace::dock_drop_target` and `DockDropOverlay` for drag-to-dock and drag-outside-to-detach
+    previews.
 - **One thing, one colour, everywhere.** When colour stands for a category — a cluster of
   sounds, a tag, a group — take it from `theme.categorical(index)` and give each thing one
   index for good, so the map, the list and the tree all point at it with the same colour. Past

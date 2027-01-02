@@ -35,7 +35,10 @@ pub mod icons;
 pub mod theme;
 
 pub use button::{Button, ButtonVariant, ControlSize};
-pub use chrome::{Sidebar, SidebarEdge, StatusBar, TitleBar, Toolbar, WindowFrame};
+pub use chrome::{
+    DetachedWindowFrame, Dock, DockPanel, DockSplitter, PanelPresentation, Sidebar, SidebarEdge,
+    StatusBar, TitleBar, Toolbar, WindowFrame,
+};
 pub use controls::{Card, Knob, ListItem, OptionCard, Rating, rating_after_press};
 pub use display::{
     Avatar, Badge, Banner, Divider, Kbd, LevelMeter, LiveIndicator, METER_FLOOR_DB, ModeChip,
@@ -57,7 +60,10 @@ pub mod prelude {
         StepState, UserMessage,
     };
     pub use crate::button::{Button, ButtonVariant, ControlSize};
-    pub use crate::chrome::{Sidebar, SidebarEdge, StatusBar, TitleBar, Toolbar, WindowFrame};
+    pub use crate::chrome::{
+        DetachedWindowFrame, Dock, DockPanel, DockSplitter, PanelPresentation, Sidebar,
+        SidebarEdge, StatusBar, TitleBar, Toolbar, WindowFrame,
+    };
     pub use crate::controls::{Card, Knob, ListItem, OptionCard, Rating, rating_after_press};
     pub use crate::display::{
         Avatar, Badge, Banner, Divider, Kbd, LevelMeter, LiveIndicator, METER_FLOOR_DB, ModeChip,

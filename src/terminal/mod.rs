@@ -51,6 +51,7 @@ use crate::theme::ActiveTheme;
 pub struct TerminalFrame {
     id: ElementId,
     focused: bool,
+    flush: bool,
     toolbar: Option<AnyElement>,
     content: Option<AnyElement>,
 }
@@ -61,14 +62,26 @@ impl TerminalFrame {
         Self {
             id: id.into(),
             focused: false,
+            flush: false,
             toolbar: None,
             content: None,
         }
     }
 
-    /// Whether the terminal currently owns keyboard focus; highlights the frame border.
+    /// Whether the terminal currently owns keyboard focus; highlights the frame border when not
+    /// [`Self::flush`].
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// Draws the terminal edge-to-edge without outer rounding or border.
+    ///
+    /// Use this inside a [`crate::workspace::DetachedWindowFrame`] or when filling a
+    /// [`crate::workspace::DockPanel`] so the terminal does not add a redundant inner frame
+    /// inside the window or dock border.
+    pub fn flush(mut self, flush: bool) -> Self {
+        self.flush = flush;
         self
     }
 
@@ -98,15 +111,18 @@ impl RenderOnce for TerminalFrame {
             .min_h_0()
             .min_w_0()
             .overflow_hidden()
-            .rounded(theme.shape.radius_md)
             .bg(term.background)
             .text_color(term.foreground)
             .font(theme.typography.mono.clone())
-            .border_1()
-            .border_color(if self.focused {
-                colors.focus_ring
-            } else {
-                colors.border
+            .when(!self.flush, |frame| {
+                frame
+                    .rounded(theme.shape.radius_md)
+                    .border_1()
+                    .border_color(if self.focused {
+                        colors.focus_ring
+                    } else {
+                        colors.border
+                    })
             })
             .when_some(self.toolbar, |frame, toolbar| {
                 frame.child(

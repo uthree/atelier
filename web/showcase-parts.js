@@ -1,6 +1,6 @@
 // The parts taken from Auris Studio in December 2026, as the gpui example `studio_parts` shows
 // them: one card each, added to the showcase's component gallery.
-import { addableGroup, armLatch, banner, chromaWheel, contextMenu, dockSwitches, modeChip, openDialog, dropZone, hydrate, pathField, projectTabBar, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
+import { addableGroup, armLatch, banner, chromaWheel, contextMenu, detachedWindowFrame, dockDropOverlay, dockPanel, dockSplitter, dockSwitches, modeChip, openDialog, dropZone, hydrate, pathField, projectTabBar, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
 
 const gallery = document.querySelector('[data-view="components"] .gallery');
 
@@ -578,5 +578,133 @@ card("Workspace", (section) => {
   });
 
   redraw();
-  section.append(tabsEl, switchesEl, statusEl);
+
+  // Interactive docked panel + splitter + detached flush window preview (no double frame).
+  let sideWidth = 220;
+  let detached = false;
+  let dockEdge = "right";
+  let dropTarget = null;
+
+  const demoWrap = document.createElement("div");
+  demoWrap.style.cssText =
+    "position:relative;display:flex;height:220px;border:1px solid var(--at-border);border-radius:var(--at-radius-md);overflow:hidden;background:var(--at-background);margin-top:var(--at-space-sm);";
+
+  const canvasEl = document.createElement("div");
+  canvasEl.style.cssText =
+    "flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--at-space-sm);padding:var(--at-space-md);";
+  const canvasNote = document.createElement("span");
+  canvasNote.className = "at-muted";
+  const dropControls = document.createElement("div");
+  dropControls.style.cssText = "display:flex;gap:var(--at-space-xs);flex-wrap:wrap;";
+  for (const [label, target] of [
+    ["No drop", null],
+    ["Drop Left", "left"],
+    ["Drop Bottom", "bottom"],
+    ["Drop Right", "right"],
+    ["Drop Detach", "detach"],
+  ]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "at-button at-button--ghost at-button--sm";
+    b.textContent = label;
+    b.addEventListener("click", () => {
+      dropTarget = target;
+      overlay.update({ target: dropTarget, previewSize: 140 });
+    });
+    dropControls.append(b);
+  }
+  canvasEl.append(canvasNote, dropControls);
+
+  const panelHost = document.createElement("div");
+  const splitterEl = document.createElement("div");
+  const overlayEl = document.createElement("div");
+  const detachedHost = document.createElement("div");
+  detachedHost.style.cssText =
+    "height:210px;border:1px solid var(--at-border);border-radius:var(--at-radius-md);overflow:hidden;box-shadow:var(--at-shadow-medium);margin-top:var(--at-space-sm);";
+
+  const makeTerminalBody = () => {
+    const term = document.createElement("div");
+    term.className = "at-terminal at-terminal--flush";
+    term.style.flex = "1";
+    const bar = document.createElement("div");
+    bar.className = "at-terminal__toolbar";
+    bar.textContent = "Codex · Effort: Auto";
+    const body = document.createElement("div");
+    body.className = "at-terminal__body";
+    body.style.cssText = "padding:var(--at-space-sm);font-size:var(--at-size-xs);";
+    body.textContent = "$ codex --ready  (flush: no double frame when detached)";
+    term.append(bar, body);
+    return term;
+  };
+
+  const overlay = dockDropOverlay(overlayEl, { target: null, previewSize: 140 });
+  const splitter = dockSplitter(splitterEl, {
+    dock: "right",
+    size: sideWidth,
+    available: 420,
+    constraints: { minSide: 140, maxSide: 360 },
+    onResize: (next) => {
+      sideWidth = next;
+      syncWorkspaceDemo();
+    },
+    onReset: () => {
+      sideWidth = 220;
+      syncWorkspaceDemo();
+    },
+  });
+
+  const panelCtrl = dockPanel(panelHost, {
+    title: "Agent",
+    presentation: dockEdge,
+    iconName: "sparkles",
+    allowedDocks: ["left", "right"],
+    onMoveDock: (next) => {
+      dockEdge = next;
+      syncWorkspaceDemo();
+    },
+    onDetach: () => {
+      detached = true;
+      syncWorkspaceDemo();
+    },
+    onClose: () => {
+      detached = false;
+      syncWorkspaceDemo();
+    },
+    content: makeTerminalBody(),
+  });
+
+  const detachedCtrl = detachedWindowFrame(detachedHost, {
+    title: "Agent",
+    onReattach: () => {
+      detached = false;
+      syncWorkspaceDemo();
+    },
+    content: null,
+  });
+
+  const syncWorkspaceDemo = () => {
+    canvasNote.textContent = detached
+      ? "Agent panel is detached in its own window below (flush, zero double frame)"
+      : `Canvas · Agent docked ${dockEdge} (${Math.round(sideWidth)} px — drag splitter or double-click to reset)`;
+    splitter.update({ dock: dockEdge, size: sideWidth, available: 420 });
+    if (detached) {
+      panelHost.style.width = "";
+      panelCtrl.update({ presentation: "detached", content: makeTerminalBody() });
+      detachedHost.hidden = false;
+      detachedCtrl.update({ title: "Agent", content: panelHost });
+      demoWrap.replaceChildren(canvasEl, overlayEl);
+    } else {
+      detachedHost.hidden = true;
+      panelHost.style.width = `${sideWidth}px`;
+      panelCtrl.update({ presentation: dockEdge, content: makeTerminalBody() });
+      if (dockEdge === "left") {
+        demoWrap.replaceChildren(panelHost, splitterEl, canvasEl, overlayEl);
+      } else {
+        demoWrap.replaceChildren(canvasEl, splitterEl, panelHost, overlayEl);
+      }
+    }
+  };
+  syncWorkspaceDemo();
+
+  section.append(tabsEl, switchesEl, statusEl, demoWrap, detachedHost);
 });

@@ -326,6 +326,16 @@ clicks and tooltips. A sidebar whose pages can outgrow the window must scroll.
   the system frame), it is a plain full-size `div`. It also starts keyboard navigation (above).
 - `Toolbar::new()` — a toolbar row inside the window (chrome, bottom hairline).
 - `Sidebar::new(Edge::Left | Edge::Right).w(px(232.))` — persistent side region.
+- `workspace::DockLayout<P>`, `DockPanel`, `DockSplitter`, `DetachedWindowFrame`,
+  `DockDropOverlay`, `dock_drop_target`, `DetachedWindowPolicy`, `detached_window_options` —
+  three-dock workspace layout and detachable panels. Pass `layout.presentation(panel)` into
+  `DockPanel::new(id, title, presentation)` (`.icon(..)`, `.on_move_dock(..)`, `.on_detach(..)`,
+  `.on_close(..)`); when docked it draws the standard header (`density.title_bar`) and single
+  canvas-facing hairline, and when detached it strips both so the body sits flush inside
+  `DetachedWindowFrame::new(title).on_reattach(..)` with no double frame. Pair full-panel
+  `TerminalFrame`s with `.flush(true)` for the same reason. Place `DockSplitter::new(id, dock,
+  size, available, constraints).on_resize(..).on_reset(..)` beside each open dock, and call
+  `layout.close_detached(panel, policy.close_action)` when a detached window closes.
 - `Card::new()` — grouped region, hairline, no shadow.
 - `SectionHeader::new(title).description(..).action(button)`; `SectionHeader::caption(title)`.
 - `ListItem::new(id, label).icon(..).icon_color(..).description(..).trailing(..)

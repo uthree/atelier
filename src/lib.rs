@@ -67,6 +67,7 @@ mod media;
 mod menu;
 pub mod metal;
 pub mod motion;
+pub mod notifications;
 mod overlay;
 pub mod palette;
 pub mod plot;
@@ -74,6 +75,7 @@ mod preferences;
 mod progress;
 mod rating;
 mod scrollbar;
+pub mod select;
 mod selectable;
 mod service;
 mod stat;
@@ -82,6 +84,7 @@ mod table;
 pub mod terminal;
 mod text;
 mod theme;
+pub mod theme_import;
 pub mod timeline;
 mod transport;
 pub mod viz;
@@ -99,13 +102,16 @@ pub use backdrop::BackdropPalette;
 pub use button::{Button, ButtonVariant, ControlSize, CopyButton, binding_label};
 pub use chain::{ChainList, ChainSlot, reorder_delta};
 pub use color::{ColorPicker, ColorSwatch, Hsv, HsvChannel, hex, parse_hex};
-pub use controls::{Checkbox, Knob, Segment, SegmentedControl, Slider, Switch, TextField};
+pub use controls::{
+    Checkbox, ChoiceGroup, ChoiceOption, Knob, Link, Segment, SegmentedControl, Slider, Switch,
+    TextField,
+};
 pub use dialog::{DIALOG_CONTEXT, Dialog, DialogItem};
 pub use display::{
     Avatar, AvatarKind, Badge, Divider, Kbd, LevelMeter, LiveIndicator, METER_FLOOR_DB, ModeChip,
     Spinner, StatusDot, Tone,
 };
-pub use drop::{DropZone, DroppedFiles, sort_dropped};
+pub use drop::{DropOverlay, DropZone, DroppedFiles, collect_dropped_paths, sort_dropped};
 pub use focus::{
     CONTROL_CONTEXT, FocusNext, FocusPrevious, LIST_CONTEXT, SelectFirst, SelectLast, SelectNext,
     SelectPrevious, StepBackward, StepForward, StepToEnd, StepToStart, TRACK_CONTEXT,
@@ -139,6 +145,7 @@ pub use media::AudioPlayer;
 pub use menu::{ContextMenu, MENU_CONTEXT, MenuAction, MenuAt, MenuHost, MenuModel, MenuRow};
 pub use metal::MetalBackdrop;
 pub use motion::{Measure, Morph, Motion};
+pub use notifications::{DesktopNotification, build_toast_xml, send_notification, xml_escape};
 pub use overlay::{Completion, Completions, MenuItem, Popover, Tooltip, menu_separator};
 pub use palette::{
     CommandPalette, DEFAULT_VISIBLE_ROWS, PaletteEntry, best_score, filter_entries, match_score,
@@ -154,7 +161,10 @@ pub use progress::{
 };
 pub use rating::{Rating, rating_after_press};
 pub use scrollbar::{
-    SCROLLBAR_THICKNESS, Scrollbar, scrollbar_dragged, scrollbar_paged, scrollbar_thumb,
+    SCROLLBAR_THICKNESS, ScrollArea, Scrollbar, scrollbar_dragged, scrollbar_paged, scrollbar_thumb,
+};
+pub use select::{
+    SELECT_CONTEXT, Select, SelectOption, TYPEAHEAD_RESET, step_option, typeahead_match,
 };
 pub use selectable::{
     BLOCK_SEPARATOR, CopySelection, LINE_SEPARATOR, LinkHandler, SELECTABLE_CONTEXT, SelectAll,
@@ -164,14 +174,15 @@ pub use service::{PathField, ServiceRow, UpdateNotice, UpdateState, path_tail};
 pub use stat::Stat;
 pub use strings::{ActiveStrings, Strings};
 pub use table::{Column, ColumnWidth, RowMark, Table, TableCell, TableRow};
-pub use text::{Label, TextColor, TextSize};
+pub use text::{Label, TextColor, TextSize, truncate_chars};
 pub use theme::{
     ActiveTheme, Appearance, Colors, Density, Direction, Elevation, Material, PrimaryStyle, Shape,
     Spacing, TerminalColors, Theme, Typography, contrast, ensure_contrast, lighten, mix, mono_font,
     mono_font_for, ui_font,
 };
+pub use theme_import::{ImportedPalette, import_vscode_theme, parse_vscode_theme_str};
 pub use transport::{Readout, ReadoutStrip};
-pub use window::set_window_background;
+pub use window::{AsyncDialogGate, DialogPermit, open_themed_window, set_window_background};
 
 /// Install `theme`, bind Tab and Shift-Tab to move keyboard focus, and keep Enter and Space
 /// for the focused control. Call it at start-up, before opening windows. Calling it again only

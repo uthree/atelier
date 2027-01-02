@@ -40,7 +40,9 @@ pub use chrome::{
     PanelPresentation, Sidebar, SidebarEdge, StatusBar, TitleBar, Toolbar, WindowFrame,
     visible_pinned_count,
 };
-pub use controls::{Card, Knob, ListItem, OptionCard, Rating, rating_after_press};
+pub use controls::{
+    Card, ChoiceGroup, Knob, Link, ListItem, OptionCard, Rating, rating_after_press,
+};
 pub use display::{
     Avatar, Badge, Banner, Divider, Kbd, LevelMeter, LiveIndicator, METER_FLOOR_DB, ModeChip,
     Readout, ReadoutStrip, SectionHeader, Stat, StatSize, StatusDot, Tone, meter_position,
@@ -66,7 +68,9 @@ pub mod prelude {
         PaletteEntry, PanelPresentation, Sidebar, SidebarEdge, StatusBar, TitleBar, Toolbar,
         WindowFrame, visible_pinned_count,
     };
-    pub use crate::controls::{Card, Knob, ListItem, OptionCard, Rating, rating_after_press};
+    pub use crate::controls::{
+        Card, ChoiceGroup, Knob, Link, ListItem, OptionCard, Rating, rating_after_press,
+    };
     pub use crate::display::{
         Avatar, Badge, Banner, Divider, Kbd, LevelMeter, LiveIndicator, METER_FLOOR_DB, ModeChip,
         Readout, ReadoutStrip, SectionHeader, Stat, StatSize, StatusDot, Tone, meter_position,

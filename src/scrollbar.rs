@@ -6,8 +6,8 @@
 
 use gpui::{
     App, Axis, ElementId, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Pixels, Point, RenderOnce, ScrollHandle, Styled, Window, canvas, div,
-    prelude::FluentBuilder, px,
+    ParentElement, Pixels, Point, RenderOnce, ScrollHandle, StatefulInteractiveElement, Styled,
+    Window, canvas, div, prelude::FluentBuilder, px,
 };
 
 use crate::theme::ActiveTheme;
@@ -88,6 +88,71 @@ impl Scrollbar {
             handle: handle.clone(),
             axis: Axis::Horizontal,
         }
+    }
+}
+
+/// Convenience scrollable container that wraps its children with `overflow_y_scroll`,
+/// `track_scroll(&handle)`, and an overlay [`Scrollbar::vertical`] in one element.
+#[derive(IntoElement)]
+pub struct ScrollArea {
+    id: ElementId,
+    handle: ScrollHandle,
+    horizontal: bool,
+    children: Vec<gpui::AnyElement>,
+}
+
+impl ScrollArea {
+    /// Creates a vertically scrollable container backed by `handle`.
+    pub fn new(id: impl Into<ElementId>, handle: &ScrollHandle) -> Self {
+        Self {
+            id: id.into(),
+            handle: handle.clone(),
+            horizontal: false,
+            children: Vec::new(),
+        }
+    }
+
+    /// Also enables horizontal scrolling and overlays [`Scrollbar::horizontal`].
+    pub fn horizontal(mut self) -> Self {
+        self.horizontal = true;
+        self
+    }
+}
+
+impl ParentElement for ScrollArea {
+    fn extend(&mut self, elements: impl IntoIterator<Item = gpui::AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+impl RenderOnce for ScrollArea {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let id_base = self.id;
+        let scroll = div()
+            .id(ElementId::Name(format!("{id_base}-viewport").into()))
+            .size_full()
+            .when(self.horizontal, |el| el.overflow_scroll())
+            .when(!self.horizontal, |el| el.overflow_y_scroll())
+            .track_scroll(&self.handle)
+            .children(self.children);
+
+        div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .size_full()
+            .child(scroll)
+            .child(Scrollbar::vertical(
+                ElementId::Name(format!("{id_base}-vbar").into()),
+                &self.handle,
+            ))
+            .when(self.horizontal, |el| {
+                el.child(Scrollbar::horizontal(
+                    ElementId::Name(format!("{id_base}-hbar").into()),
+                    &self.handle,
+                ))
+            })
     }
 }
 

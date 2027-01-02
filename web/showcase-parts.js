@@ -1,6 +1,6 @@
 // The parts taken from Auris Studio in December 2026, as the gpui example `studio_parts` shows
 // them: one card each, added to the showcase's component gallery.
-import { addableGroup, appMenuBar, armLatch, banner, chromaWheel, contextMenu, detachedWindowFrame, dockDropOverlay, dockPanel, dockSplitter, dockSwitches, modeChip, openCommandPalette, openDialog, dropZone, hydrate, pathField, projectTabBar, rating, runCost, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
+import { addableGroup, appMenuBar, armLatch, banner, choiceGroup, chromaWheel, contextMenu, detachedWindowFrame, dockDropOverlay, dockPanel, dockSplitter, dockSwitches, modeChip, openCommandPalette, openDialog, dropZone, hydrate, pathField, projectTabBar, rating, runCost, selectDropdown, serviceRow, spectrogram, timeAxis, timeFormats, timelineRuler, trackHeader, wheelIntent, zoomFactor, zoomSlider, updateNotice, versionList } from "./atelier/atelier.js";
 
 const gallery = document.querySelector('[data-view="components"] .gallery');
 
@@ -783,5 +783,65 @@ card("Command palette & App menu", (section) => {
 
   if (new URLSearchParams(location.search).has("palette")) {
     requestAnimationFrame(openPalette);
+  }
+});
+
+// Select dropdown, ChoiceGroup & Link.
+card("Select, choice group & link", (section) => {
+  const said = document.createElement("p");
+  said.className = "at-muted";
+  said.textContent = "Codec: h264 · Resolution: 1080p";
+  let codec = "h264";
+  let res = "1080p";
+  const update = () => (said.textContent = `Codec: ${codec} · Resolution: ${res}`);
+
+  const selectHost = document.createElement("div");
+  selectDropdown(selectHost, {
+    selected: codec,
+    options: [
+      { value: "h264", label: "H.264 (MP4)", detail: "Widest compatibility" },
+      { value: "hevc", label: "H.265 / HEVC", detail: "Smaller files, 10-bit capable" },
+      { value: "prores", label: "Apple ProRes 422", detail: "Editing mezzanine" },
+      { value: "av1", label: "AV1", detail: "High efficiency, slower encode", disabled: true },
+    ],
+    onChange: (val) => {
+      codec = val;
+      update();
+    },
+  });
+
+  const choicesHost = document.createElement("div");
+  choiceGroup(choicesHost, {
+    selected: res,
+    options: [
+      { value: "720p", label: "720p" },
+      { value: "1080p", label: "1080p" },
+      { value: "1440p", label: "1440p" },
+      { value: "4k", label: "4K UHD" },
+      { value: "vertical", label: "9:16 Vertical" },
+    ],
+    onChange: (val) => {
+      res = val;
+      update();
+    },
+  });
+
+  const link = document.createElement("a");
+  link.className = "at-link";
+  link.href = "https://github.com/uthree/atelier";
+  link.target = "_blank";
+  link.rel = "noreferrer";
+  link.innerHTML = `Atelier documentation <span data-icon="external-link"></span>`;
+
+  const row = document.createElement("div");
+  row.className = "row";
+  row.append(selectHost, link);
+  section.append(row, choicesHost, said);
+
+  if (new URLSearchParams(location.search).has("select")) {
+    requestAnimationFrame(() => {
+      section.scrollIntoView({ block: "center" });
+      selectHost.querySelector("button")?.click();
+    });
   }
 });

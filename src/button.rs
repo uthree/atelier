@@ -110,6 +110,7 @@ pub struct Button {
     tint: Option<Hsla>,
     disabled: bool,
     full_width: bool,
+    truncate: bool,
     square: bool,
     radius: Option<gpui::Pixels>,
     tooltip: Option<SharedString>,
@@ -149,6 +150,7 @@ impl Button {
             tint: None,
             disabled: false,
             full_width: false,
+            truncate: false,
             square: false,
             radius: None,
             tooltip: None,
@@ -229,6 +231,13 @@ impl Button {
     /// Stretch to the container's width.
     pub fn full_width(mut self) -> Self {
         self.full_width = true;
+        self
+    }
+
+    /// Constrain the button to its container width, ellipsize long labels, and automatically show
+    /// the full label as a tooltip when no explicit tooltip was set.
+    pub fn truncate(mut self) -> Self {
+        self.truncate = true;
         self
     }
 
@@ -382,6 +391,9 @@ impl RenderOnce for Button {
         if self.full_width {
             button = button.w_full();
         }
+        if self.truncate {
+            button = button.max_w_full().min_w_0();
+        }
 
         // Studio draws raised controls with a top-lit gradient, the way Logic's buttons catch
         // the light; the flatter directions use the plain fill.
@@ -416,7 +428,11 @@ impl RenderOnce for Button {
             button = button.child(Icon::new(icon).size(self.size.icon()).color(paint.text));
         }
         if let Some(label) = self.label.clone() {
-            button = button.child(label);
+            if self.truncate {
+                button = button.child(div().min_w_0().truncate().child(label));
+            } else {
+                button = button.child(label);
+            }
         }
         if let Some(icon) = self.icon_after {
             button = button.child(
@@ -436,7 +452,8 @@ impl RenderOnce for Button {
             .active(move |style| style.bg(pressed));
         let words = self
             .tooltip
-            .or_else(|| self.shortcut.as_ref().and(self.label.clone()));
+            .or_else(|| self.shortcut.as_ref().and(self.label.clone()))
+            .or_else(|| self.truncate.then(|| self.label.clone()).flatten());
         if let Some(words) = words {
             let shortcut = self.shortcut;
             button = button.tooltip(move |window, cx| -> AnyView {

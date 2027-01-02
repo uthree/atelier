@@ -537,3 +537,81 @@ impl Knob {
         root
     }
 }
+
+/// A wrapping choice button group mirroring `atelier::ChoiceGroup`.
+pub struct ChoiceGroup {
+    options: Vec<(String, bool)>,
+}
+
+impl ChoiceGroup {
+    /// Creates a choice group from `(label, selected)` pairs.
+    pub fn new(options: Vec<(String, bool)>) -> Self {
+        Self { options }
+    }
+
+    /// Builds the choice group row.
+    pub fn build(self, k: &Kit) -> El {
+        let mut wrap = row().center_y().gap(6.0);
+        for (label, selected) in self.options {
+            wrap = wrap.child(
+                crate::button::Button::new(label)
+                    .size(crate::button::ControlSize::Small)
+                    .selected(selected)
+                    .build(k),
+            );
+        }
+        wrap
+    }
+}
+
+/// A keyboard-accessible external link mirroring `atelier::Link`.
+pub struct Link {
+    label: String,
+    external_icon: bool,
+    on_press: Option<TxHandler>,
+}
+
+impl Link {
+    /// Creates an external link with `label`.
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            external_icon: true,
+            on_press: None,
+        }
+    }
+
+    /// Shows or hides the trailing external-link icon.
+    pub fn external_icon(mut self, show: bool) -> Self {
+        self.external_icon = show;
+        self
+    }
+
+    /// Installs a press handler.
+    pub fn on_press<M>(mut self, handler: impl IntoPressHandler<M>) -> Self {
+        self.on_press = Some(handler.into_tx_handler());
+        self
+    }
+
+    /// Builds the link element.
+    pub fn build(self, k: &Kit) -> El {
+        let at = atelier(k);
+        let mut link = row()
+            .center_y()
+            .gap(4.0)
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .child(
+                text(self.label)
+                    .font(TextStyle::new(at.typography.size_sm, 400.0))
+                    .color(at.accent_text),
+            );
+        if self.external_icon {
+            link = link.child(icon(IconName::ExternalLink.icon(), 12.0).color(at.accent_text));
+        }
+        if let Some(handler) = self.on_press {
+            link = link.on_press(handler);
+        }
+        link
+    }
+}

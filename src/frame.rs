@@ -108,12 +108,33 @@ fn client_tiling(window: &Window) -> Option<Tiling> {
 #[derive(IntoElement)]
 pub struct WindowFrame {
     base: Div,
+    title_bar: Option<AnyElement>,
+    body_focus: Option<gpui::FocusHandle>,
 }
 
 impl WindowFrame {
     /// An empty frame.
     pub fn new() -> Self {
-        Self { base: div() }
+        Self {
+            base: div(),
+            title_bar: None,
+            body_focus: None,
+        }
+    }
+
+    /// Places a [`TitleBar`] in its own top slot outside [`WindowFrame::body_focus`], preventing
+    /// a `track_focus` wrapper on the view body from intercepting Windows caption drag and
+    /// double-click maximize gestures.
+    pub fn title_bar(mut self, bar: impl IntoElement) -> Self {
+        self.title_bar = Some(bar.into_any_element());
+        self
+    }
+
+    /// Tracks keyboard focus on the window's body container (as a sibling of
+    /// [`WindowFrame::title_bar`]) instead of wrapping the title bar.
+    pub fn body_focus(mut self, handle: &gpui::FocusHandle) -> Self {
+        self.body_focus = Some(handle.clone());
+        self
     }
 }
 
@@ -154,7 +175,23 @@ impl RenderOnce for WindowFrame {
         // move from. Actions still bubble from the child to the surface, and the surface hands
         // focus back to it from a press nothing else claimed, without marking that press.
         let anchor = div().absolute().size_0().track_focus(&root);
-        let surface = tab_navigation(self.base)
+        let content = match (self.title_bar, self.body_focus) {
+            (Some(bar), Some(focus)) => div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(bar)
+                .child(self.base.flex_1().min_h_0().track_focus(&focus)),
+            (Some(bar), None) => div()
+                .flex()
+                .flex_col()
+                .size_full()
+                .child(bar)
+                .child(self.base.flex_1().min_h_0()),
+            (None, Some(focus)) => self.base.track_focus(&focus),
+            (None, None) => self.base,
+        };
+        let surface = tab_navigation(content)
             .capture_any_mouse_down(|_, _, cx| set_focus_visible(false, cx))
             .on_any_mouse_down(move |_, window, cx| {
                 if !window.default_prevented() {

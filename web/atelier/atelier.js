@@ -4653,3 +4653,176 @@ export function appMenuBar(root, { sections = [], onRun = null, menuLabel = "Men
   drawTriggers();
   return { close, refresh: drawTriggers };
 }
+
+/// Mounts a single-selection dropdown with keyboard navigation and 900 ms resetting type-ahead
+/// search, matching `atelier::Select`.
+export function selectDropdown(
+  root,
+  { options = [], selected = null, placeholder = "Select…", fullWidth = false, onChange = null } = {},
+) {
+  root.classList.add("at-select");
+  if (fullWidth) root.classList.add("at-select--full");
+  let value = selected;
+  let open = false;
+  let highlighted = -1;
+  let popup = null;
+  let typeahead = "";
+  let lastTyped = 0;
+
+  const trigger = element("button", `at-button${fullWidth ? " at-button--full" : ""}`);
+  trigger.type = "button";
+  trigger.setAttribute("aria-haspopup", "listbox");
+
+  const close = (restoreFocus = false) => {
+    open = false;
+    popup?.remove();
+    popup = null;
+    drawTrigger();
+    if (restoreFocus) trigger.focus();
+  };
+
+  const drawTrigger = () => {
+    const current = options.find((o) => o.value === value);
+    trigger.replaceChildren(
+      element("span", "", current ? current.label : placeholder),
+      icon(open ? "chevron-up" : "chevron-down", { size: 13 }),
+    );
+    trigger.setAttribute("aria-expanded", String(open));
+  };
+
+  const drawPopup = () => {
+    popup?.remove();
+    if (!open) return;
+    const rect = trigger.getBoundingClientRect();
+    const list = element("div", "at-select__popup");
+    list.setAttribute("role", "listbox");
+    list.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 180) - 8))}px`;
+    const estHeight = Math.min(280, options.length * 42 + 12);
+    const fitsBelow = rect.bottom + 4 + estHeight <= window.innerHeight - 8;
+    list.style.top = fitsBelow
+      ? `${rect.bottom + 4}px`
+      : `${Math.max(8, rect.top - estHeight - 4)}px`;
+    list.style.minWidth = `${Math.max(rect.width, 180)}px`;
+
+    options.forEach((opt, idx) => {
+      const isSelected = opt.value === value;
+      const isHighlighted = idx === highlighted;
+      const row = element(
+        "button",
+        `at-select__option${isSelected ? " at-select__option--selected" : ""}${isHighlighted ? " at-select__option--highlighted" : ""}`,
+      );
+      row.type = "button";
+      row.disabled = Boolean(opt.disabled);
+      const check = element("span", "at-menu-item__check");
+      if (isSelected) check.append(icon("check", { size: 12 }));
+      const text = element("span", "at-select__option-text");
+      text.append(element("span", "", opt.label));
+      if (opt.detail) text.append(element("span", "at-select__option-detail", opt.detail));
+      row.append(check, text);
+      row.addEventListener("click", () => {
+        value = opt.value;
+        close(true);
+        onChange?.(value);
+      });
+      list.append(row);
+    });
+    document.body.append(list);
+    popup = list;
+  };
+
+  trigger.addEventListener("click", () => {
+    if (open) {
+      close(true);
+    } else {
+      open = true;
+      highlighted = options.findIndex((o) => o.value === value);
+      typeahead = "";
+      drawTrigger();
+      drawPopup();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (!open) return;
+    if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      close(true);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const enabled = options.map((o, i) => (!o.disabled ? i : -1)).filter((i) => i >= 0);
+      if (!enabled.length) return;
+      const curPos = enabled.indexOf(highlighted);
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      highlighted = enabled[((curPos < 0 ? (delta > 0 ? -1 : 0) : curPos) + delta + enabled.length) % enabled.length];
+      drawPopup();
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      const opt = options[highlighted];
+      if (opt && !opt.disabled) {
+        value = opt.value;
+        close(true);
+        onChange?.(value);
+      }
+    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const now = Date.now();
+      const expired = now - lastTyped > 900;
+      const cycle = !expired && typeahead.toLowerCase() === event.key.toLowerCase();
+      if (expired) typeahead = "";
+      if (!cycle) typeahead += event.key;
+      lastTyped = now;
+      const q = typeahead.toLowerCase();
+      const start = cycle && highlighted >= 0 ? (highlighted + 1) % options.length : 0;
+      for (let off = 0; off < options.length; off++) {
+        const idx = (start + off) % options.length;
+        if (!options[idx].disabled && options[idx].label.toLowerCase().startsWith(q)) {
+          highlighted = idx;
+          drawPopup();
+          break;
+        }
+      }
+    }
+  });
+
+  document.addEventListener("mousedown", (event) => {
+    if (open && !root.contains(event.target) && !popup?.contains(event.target)) close(false);
+  });
+
+  root.replaceChildren(trigger);
+  drawTrigger();
+  return {
+    setValue(next) {
+      value = next;
+      drawTrigger();
+    },
+    close,
+  };
+}
+
+/// Mounts a wrapping choice chip group matching `atelier::ChoiceGroup`.
+export function choiceGroup(root, { options = [], selected = null, onChange = null } = {}) {
+  root.classList.add("at-choice-group");
+  let value = selected;
+  const draw = () => {
+    const nodes = options.map((opt) => {
+      const btn = element("button", "at-button at-button--sm", opt.label);
+      btn.type = "button";
+      btn.disabled = Boolean(opt.disabled);
+      btn.classList.toggle("is-selected", opt.value === value);
+      if (opt.tooltip) btn.dataset.tooltip = opt.tooltip;
+      btn.addEventListener("click", () => {
+        value = opt.value;
+        draw();
+        onChange?.(value);
+      });
+      return btn;
+    });
+    root.replaceChildren(...nodes);
+  };
+  draw();
+  return {
+    setValue(next) {
+      value = next;
+      draw();
+    },
+  };
+}

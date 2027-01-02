@@ -4924,3 +4924,126 @@ canvas.at-spectrogram {
   display: flex;
   flex-direction: column;
 }
+
+/* ------------------------------------------- select, choice group & link */
+
+.at-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.at-select--full {
+  width: 100%;
+}
+
+.at-select__popup {
+  position: fixed;
+  z-index: 88;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--at-overlay);
+  border: 1px solid var(--at-border);
+  border-radius: var(--at-radius-md);
+  box-shadow: var(--at-shadow-medium);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.at-select__option {
+  display: flex;
+  align-items: center;
+  gap: var(--at-space-sm);
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--at-radius-sm);
+  background: transparent;
+  color: var(--at-text);
+  font: inherit;
+  font-size: var(--at-size-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.at-select__option:hover,
+.at-select__option--highlighted {
+  background: var(--at-hover);
+}
+
+.at-select__option--selected {
+  background: var(--at-selected);
+}
+
+.at-select__option:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.at-select__option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.at-select__option-detail {
+  color: var(--at-text-muted);
+  font-size: var(--at-size-xs);
+}
+
+.at-choice-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.at-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--at-accent-text);
+  font-size: var(--at-size-sm);
+  text-decoration: none;
+  border-radius: var(--at-radius-sm);
+  padding: 0 2px;
+}
+
+.at-link:hover {
+  text-decoration: underline;
+}
+
+.at-link:focus-visible {
+  outline: 2px solid var(--at-focus-ring);
+  outline-offset: 1px;
+}
+
+.at-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: var(--at-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.at-drop-overlay__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 24px;
+  border-radius: var(--at-radius-lg);
+  background: var(--at-overlay);
+  border: 2px solid var(--at-accent);
+  box-shadow: var(--at-shadow-medium);
+  color: var(--at-text);
+}
+
+.at-drop-overlay--rejected .at-drop-overlay__card {
+  border-color: var(--at-danger);
+}

@@ -37,6 +37,7 @@ pub use gpui;
 mod addable;
 pub mod agent;
 pub mod ambient;
+pub mod app_menu;
 mod backdrop;
 mod button;
 mod chain;
@@ -58,6 +59,7 @@ mod icon;
 mod inline_edit;
 mod input;
 mod keyboard;
+pub mod keymap;
 mod layout;
 mod log_view;
 mod markdown;
@@ -66,6 +68,7 @@ mod menu;
 pub mod metal;
 pub mod motion;
 mod overlay;
+pub mod palette;
 pub mod plot;
 mod preferences;
 mod progress;
@@ -88,6 +91,10 @@ pub mod workspace;
 
 pub use addable::AddableGroup;
 pub use ambient::{Ambience, AmbientBackdrop};
+pub use app_menu::{
+    APP_MENU_CONTEXT, AppMenuHost, AppMenuModel, AppMenuSection, OpenAppMenu, stepped_row,
+    stepped_section, visible_pinned_count,
+};
 pub use backdrop::BackdropPalette;
 pub use button::{Button, ButtonVariant, ControlSize, CopyButton, binding_label};
 pub use chain::{ChainList, ChainSlot, reorder_delta};
@@ -119,6 +126,10 @@ pub use input::{
     SubmitText, TEXT_INPUT_CONTEXT, TextBuffer, TextInput, TextInputEvent,
 };
 pub use keyboard::{PianoKeyboard, note_name};
+pub use keymap::{
+    CommandSpec, Keymap, expand_portable, format_keystroke, is_valid_keystroke,
+    keystroke_to_portable, normalize_portable, parse_portable_keystroke,
+};
 pub use layout::{
     Card, Disclosure, Edge, EmptyState, ListItem, OptionCard, SectionHeader, Sidebar, Tabs, Toolbar,
 };
@@ -129,6 +140,10 @@ pub use menu::{ContextMenu, MENU_CONTEXT, MenuAction, MenuAt, MenuHost, MenuMode
 pub use metal::MetalBackdrop;
 pub use motion::{Measure, Morph, Motion};
 pub use overlay::{Completion, Completions, MenuItem, Popover, Tooltip, menu_separator};
+pub use palette::{
+    CommandPalette, DEFAULT_VISIBLE_ROWS, PaletteEntry, best_score, filter_entries, match_score,
+    step_selection, visible_window,
+};
 pub use preferences::{
     Captured, KeyBinding, KeybindingList, PreferencesWindow, Setting, SettingsGroup, SettingsPage,
     keystroke_label,

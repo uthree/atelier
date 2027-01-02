@@ -35,7 +35,7 @@ terminal = ["dep:alacritty_terminal", "dep:portable-pty"]
 # gpui-pre is the Zed snapshot gpui-component's author publishes; the crate is still `gpui`.
 [dependencies]
 atelier-tokens = { path = "crates/atelier-tokens", version = "0.4.0" }
-gpui = { package = "gpui-pre", version = "=0.3.10" }
+gpui = { package = "gpui-pre", version = ">=0.3.10, <=0.3.12" }
 unicode-segmentation = "1.10"
 # `Markdown` reads CommonMark with GitHub's tables, task lists and strikethrough. No HTML output.
 pulldown-cmark = { version = "0.13", default-features = false }
@@ -71,8 +71,8 @@ raw-window-handle = "0.6"
 # `runtime_shaders` compiles the Metal shaders at start-up, so the gallery builds on a Mac with
 # only the Command Line Tools installed; `wayland` and `x11` give Linux a windowing backend.
 [dev-dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.10", features = ["test-support"] }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.10", features = ["runtime_shaders", "wayland", "x11"] }
+gpui = { package = "gpui-pre", version = ">=0.3.10, <=0.3.12", features = ["test-support"] }
+gpui_platform = { package = "gpui-pre-platform", version = ">=0.3.10, <=0.3.12", features = ["runtime_shaders", "wayland", "x11"] }
 # Checks the ambient backdrops' shaders without a GPU; the naga wgpu 25 uses.
 naga = { version = "25", features = ["wgsl-in"] }
 

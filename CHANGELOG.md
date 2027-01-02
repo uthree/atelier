@@ -14,6 +14,53 @@ newest tag are on `main` but in no release yet; when a release is tagged, the ve
 `Cargo.toml` goes up and its heading goes above them. A change that makes an application edit
 its code bumps the minor version while Atelier is below 1.0.
 
+## Unreleased — Select dropdown, ChoiceGroup, Link, notifications, theme importer & window fixes
+
+### Added
+
+- `atelier::select` (`src/select.rs`):
+  - Single-selection `Select<T>` and `SelectOption<T>` with optional detail lines, keyboard
+    navigation (`Up`/`Down`/`Home`/`End`/`Enter`/`Space`/`Escape`/`Tab`), scroll-to-item, and
+    900 ms resetting type-ahead search (`typeahead_match`, `step_option`).
+- `atelier::controls` (`src/controls.rs`):
+  - `Slider::ranged(value, min, max)` and `Slider::range(min, max)` / `Knob::range(min, max)`
+    for domain-mapped sliders and knobs (`on_change`, `readout_with`, `default_value`, `step` in
+    domain units).
+  - `ChoiceGroup<T>` and `ChoiceOption<T>` for wrapping chip/button selection groups.
+  - `Link`: standalone keyboard-accessible external link (`tab_stop`, focus ring, `cx.open_url`).
+- `atelier::scrollbar` (`src/scrollbar.rs`):
+  - `ScrollArea`: convenience scrollable container pairing `overflow_y_scroll`/`track_scroll`
+    with overlay `Scrollbar`s.
+- `atelier::notifications` (`src/notifications.rs`):
+  - `DesktopNotification`, `send_notification`, `build_toast_xml`, and `xml_escape` for
+    non-blocking OS desktop notifications (Windows WinRT Toast, macOS `osascript`, Linux
+    `notify-send`), automatically suppressed under `cfg(test)`.
+- `atelier::drop` (`src/drop.rs`):
+  - `collect_dropped_paths` for recursive folder expansion (depth/file caps, dotfile filtering,
+    canonical deduplication) and `DropOverlay` for full-window drag feedback.
+- `atelier::window` (`src/window.rs`):
+  - `open_themed_window` (applies `custom_frame`, `set_window_background`, and observes global
+    `Theme` changes) and `AsyncDialogGate` / `DialogPermit` (re-entrancy guard for async native
+    file dialogs).
+- `atelier::theme_import` (`src/theme_import.rs`):
+  - `ImportedPalette`, `import_vscode_theme`, and `parse_vscode_theme_str` for dependency-free
+    JSON/JSONC VS Code theme import with guarded recursive `include` resolution.
+- `atelier::text` (`src/text.rs`) & `atelier::button` (`src/button.rs`):
+  - `truncate_chars` (UTF-8 boundary-safe truncation) and `Button::truncate()` (width-bounded
+    ellipsizing with automatic full-label tooltip).
+- Web kit (`web/atelier/atelier.css`, `web/atelier/atelier.js`, `web/showcase-parts.js`):
+  - `.at-select*`, `.at-choice-group`, `.at-link`, `.at-drop-overlay*`, `selectDropdown`, and
+    `choiceGroup`, plus a showcase card.
+- Rune kit (`crates/atelier-rune/src/controls.rs`, `crates/atelier-rune/src/lib.rs`):
+  - `ChoiceGroup` and `Link`.
+
+### Fixed
+
+- `WindowFrame::title_bar` and `WindowFrame::body_focus` (`src/frame.rs`): separates `TitleBar`
+  from body `track_focus` so Windows caption drag and double-click maximize keep working reliably.
+- `set_window_background` (`src/window.rs`): safely falls back to `window.set_background_appearance`
+  under `cfg(test)` so headless test suites do not need per-app `cfg!(test)` workarounds.
+
 ## Unreleased — Command palette, application menu bar & portable keymap engine
 
 ### Added

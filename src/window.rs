@@ -30,14 +30,88 @@
 //! client-side decorations is asked to be transparent either way, so the margin around the frame
 //! where [`crate::WindowFrame`] draws its shadow stays clear.
 
-use gpui::{Window, WindowBackgroundAppearance};
+use std::cell::Cell;
+use std::rc::Rc;
 
-use crate::theme::Theme;
+use gpui::{
+    AnyWindowHandle, App, Entity, Window, WindowBackgroundAppearance, WindowHandle, WindowOptions,
+};
+
+use crate::theme::{ActiveTheme, Theme};
+
+/// Re-entrancy guard for asynchronous native file dialogs (`rfd::AsyncFileDialog`, etc.).
+///
+/// Opening a synchronous file dialog inside a gpui event listener re-enters the OS message loop
+/// and panics with an `AppCell` `BorrowMutError`. Pair `AsyncDialogGate` with `cx.spawn` and an
+/// async file dialog so only one dialog opens at a time and the flag is guaranteed to reset even
+/// if the future is dropped early.
+#[derive(Clone, Debug, Default)]
+pub struct AsyncDialogGate {
+    open: Rc<Cell<bool>>,
+}
+
+/// RAII permit returned by [`AsyncDialogGate::try_acquire`].
+pub struct DialogPermit {
+    open: Rc<Cell<bool>>,
+}
+
+impl Drop for DialogPermit {
+    fn drop(&mut self) {
+        self.open.set(false);
+    }
+}
+
+impl AsyncDialogGate {
+    /// Creates an idle gate.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns `true` while a dialog permit is held.
+    pub fn is_open(&self) -> bool {
+        self.open.get()
+    }
+
+    /// Acquires a permit if no dialog is currently open, returning `None` otherwise.
+    pub fn try_acquire(&self) -> Option<DialogPermit> {
+        if self.open.replace(true) {
+            None
+        } else {
+            Some(DialogPermit {
+                open: self.open.clone(),
+            })
+        }
+    }
+}
+
+/// Opens a window with Atelier's [`crate::custom_frame`], applies [`set_window_background`], and
+/// keeps the window background synchronized whenever the global [`Theme`] changes.
+pub fn open_themed_window<V: gpui::Render + 'static>(
+    cx: &mut App,
+    options: WindowOptions,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> gpui::Result<WindowHandle<V>> {
+    let options = crate::frame::custom_frame(options, cx.theme());
+    let handle = cx.open_window(options, |window, cx| {
+        set_window_background(window, cx.theme());
+        build(window, cx)
+    })?;
+    let any_handle: AnyWindowHandle = handle.into();
+    cx.observe_global::<Theme>(move |cx| {
+        let theme = cx.theme().clone();
+        let _ = any_handle.update(cx, |_, window, _| {
+            set_window_background(window, &theme);
+        });
+    })
+    .detach();
+    Ok(handle)
+}
 
 /// Give `window` the background `theme` asks for — opaque, or translucent over a blurred desktop.
 ///
 /// Use it in place of `Window::set_background_appearance`, both when the window opens and after
-/// every theme change.
+/// every theme change. Under `cfg(test)` (headless test windows without native handles), falls
+/// back safely to `window.set_background_appearance`.
 pub fn set_window_background(window: &mut Window, theme: &Theme) {
     let mut background = theme.window_background();
     if background == WindowBackgroundAppearance::Opaque
@@ -48,6 +122,10 @@ pub fn set_window_background(window: &mut Window, theme: &Theme) {
     {
         // The frame paints the opaque fill itself, inside the shadow margin.
         background = WindowBackgroundAppearance::Transparent;
+    }
+    if cfg!(test) {
+        window.set_background_appearance(background);
+        return;
     }
     #[cfg(target_os = "windows")]
     let (background, system_backdrop) =

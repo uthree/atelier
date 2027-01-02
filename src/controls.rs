@@ -705,11 +705,30 @@ struct ValueParts {
     bipolar: bool,
     step: Option<f32>,
     reset: Option<f32>,
+    range: Option<(f32, f32)>,
     disabled: bool,
     on_change: Option<ValueHandler>,
 }
 
 impl ValueParts {
+    fn to_norm(&self, domain: f32) -> f32 {
+        match self.range {
+            Some((min, max)) => {
+                let span = (max - min).abs().max(f32::EPSILON);
+                let signed = if max >= min { span } else { -span };
+                ((domain - min) / signed).clamp(0., 1.)
+            }
+            None => domain.clamp(0., 1.),
+        }
+    }
+
+    fn to_domain(&self, norm: f32) -> f32 {
+        match self.range {
+            Some((min, max)) => min + norm.clamp(0., 1.) * (max - min),
+            None => norm.clamp(0., 1.),
+        }
+    }
+
     /// The value to draw, the readout to show under or beside it, and the live parts, if the
     /// control has an id and is not disabled.
     fn resolve(
@@ -718,28 +737,52 @@ impl ValueParts {
         window: &mut Window,
         cx: &mut App,
     ) -> (f32, Option<SharedString>, Option<Live>) {
+        let range = self.range;
+        let norm_given = self.to_norm(value);
         let live = match (&self.id, self.disabled) {
             (Some(id), false) => {
                 let (value, set) = match self.on_change.take() {
-                    Some(handler) => (value, handler),
-                    None => held(id, value, window, cx),
+                    Some(handler) => {
+                        let mapped: ValueHandler = if let Some((min, max)) = range {
+                            Rc::new(move |norm: &f32, window: &mut Window, cx: &mut App| {
+                                let domain = min + norm.clamp(0., 1.) * (max - min);
+                                handler(&domain, window, cx);
+                            })
+                        } else {
+                            handler
+                        };
+                        (norm_given, mapped)
+                    }
+                    None => held(id, norm_given, window, cx),
                 };
+                let step = match (self.step, range) {
+                    (Some(s), Some((min, max))) => {
+                        (s / (max - min).abs().max(f32::EPSILON)).clamp(0.0001, 1.0)
+                    }
+                    (Some(s), None) => s,
+                    (None, _) => 0.01,
+                };
+                let reset = self
+                    .reset
+                    .map(|r| self.to_norm(r))
+                    .or(self.bipolar.then_some(0.5));
                 Some(Live {
                     id: id.clone(),
                     value,
-                    step: self.step.unwrap_or(0.01),
-                    reset: self.reset.or(self.bipolar.then_some(0.5)),
+                    step,
+                    reset,
                     set,
                 })
             }
             _ => None,
         };
-        let value = live.as_ref().map_or(value, |live| live.value);
+        let norm_value = live.as_ref().map_or(norm_given, |live| live.value);
+        let display_value = self.to_domain(norm_value);
         let readout = match &self.readout_with {
-            Some(format) => Some(format(value)),
+            Some(format) => Some(format(display_value)),
             None => self.readout.take(),
         };
-        (value, readout, live)
+        (norm_value, readout, live)
     }
 }
 
@@ -788,9 +831,17 @@ macro_rules! value_builders {
             }
 
             /// The value a double click returns to; the centre for a bipolar control, and none
-            /// otherwise.
+            /// otherwise. Interpreted in the control's domain range when [`Self::range`] is set.
             pub fn default_value(mut self, value: f32) -> Self {
-                self.parts.reset = Some(value.clamp(0., 1.));
+                self.parts.reset = Some(value);
+                self
+            }
+
+            /// Maps the control across a domain range `min..=max` instead of `0.0..=1.0`.
+            /// `on_change`, `readout_with`, `default_value`, and `step` all operate in domain
+            /// units when set.
+            pub fn range(mut self, min: f32, max: f32) -> Self {
+                self.parts.range = Some((min, max));
                 self
             }
 
@@ -827,12 +878,28 @@ pub struct Slider {
 }
 
 impl Slider {
-    /// A slider at `value`, clamped to 0..=1.
+    /// A slider at `value`, clamped to 0..=1 (or mapped across `min..=max` when
+    /// [`Slider::ranged`] / [`Slider::range`] is used).
     pub fn new(value: f32) -> Self {
         Self {
             value: value.clamp(0., 1.),
             color: None,
             parts: ValueParts::default(),
+        }
+    }
+
+    /// A slider operating directly in a domain range `min..=max` (such as `-24.0..=6.0` dB or
+    /// `0.25..=4.0` speed). `on_change`, `readout_with`, `default_value`, and `step` all use
+    /// domain units.
+    pub fn ranged(value: f32, min: f32, max: f32) -> Self {
+        let parts = ValueParts {
+            range: Some((min, max)),
+            ..ValueParts::default()
+        };
+        Self {
+            value,
+            color: None,
+            parts,
         }
     }
 
@@ -1409,5 +1476,189 @@ impl RenderOnce for TextField {
             }
             None => field.into_any_element(),
         }
+    }
+}
+
+/// One choice in a [`ChoiceGroup`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChoiceOption<T> {
+    /// Value returned when chosen.
+    pub value: T,
+    /// Button label.
+    pub label: SharedString,
+    /// Optional tooltip.
+    pub tooltip: Option<SharedString>,
+    /// Whether this choice is disabled.
+    pub disabled: bool,
+}
+
+impl<T> ChoiceOption<T> {
+    /// Creates an enabled choice with `value` and `label`.
+    pub fn new(value: T, label: impl Into<SharedString>) -> Self {
+        Self {
+            value,
+            label: label.into(),
+            tooltip: None,
+            disabled: false,
+        }
+    }
+
+    /// Sets a hover tooltip for this choice.
+    pub fn tooltip(mut self, tooltip: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(tooltip.into());
+        self
+    }
+
+    /// Disables this choice.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// A wrapping chip/button group for choosing one value when there are too many options for a
+/// single-row [`SegmentedControl`] (for example export resolutions, frame rates, or presets).
+#[derive(IntoElement)]
+pub struct ChoiceGroup<T: Clone + PartialEq + 'static> {
+    id: ElementId,
+    options: Vec<ChoiceOption<T>>,
+    selected: Option<T>,
+    size: ControlSize,
+    on_change: Option<Setter<T>>,
+}
+
+impl<T: Clone + PartialEq + 'static> ChoiceGroup<T> {
+    /// Creates a choice group with `id` and `options`.
+    pub fn new(id: impl Into<ElementId>, options: Vec<ChoiceOption<T>>) -> Self {
+        Self {
+            id: id.into(),
+            options,
+            selected: None,
+            size: ControlSize::Small,
+            on_change: None,
+        }
+    }
+
+    /// Marks `value` as selected.
+    pub fn selected(mut self, value: T) -> Self {
+        self.selected = Some(value);
+        self
+    }
+
+    /// Control height tier (defaults to [`ControlSize::Small`]).
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Called when the user selects a choice.
+    pub fn on_change(mut self, handler: impl Fn(&T, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl<T: Clone + PartialEq + 'static> RenderOnce for ChoiceGroup<T> {
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let id_base = self.id;
+        let mut wrap = div().flex().flex_wrap().items_center().gap(px(6.));
+        for (idx, opt) in self.options.into_iter().enumerate() {
+            let is_selected = self.selected.as_ref() == Some(&opt.value);
+            let mut btn = crate::button::Button::new(
+                ElementId::Name(format!("{id_base}-choice-{idx}").into()),
+                opt.label,
+            )
+            .size(self.size)
+            .selected(is_selected)
+            .disabled(opt.disabled);
+            if let Some(tip) = opt.tooltip {
+                btn = btn.tooltip(tip);
+            }
+            if !opt.disabled
+                && let Some(cb) = self.on_change.clone()
+            {
+                let val = opt.value;
+                btn = btn.on_click(move |_, window, cx| cb(&val, window, cx));
+            }
+            wrap = wrap.child(btn);
+        }
+        wrap
+    }
+}
+
+/// A standalone keyboard-accessible external link that opens a URL via `cx.open_url`.
+///
+/// Participates in Tab order with Atelier's focus ring and activates on click, Enter, or Space.
+#[derive(IntoElement)]
+pub struct Link {
+    id: ElementId,
+    label: SharedString,
+    url: SharedString,
+    external_icon: bool,
+}
+
+impl Link {
+    /// Creates an external link displaying `label` and opening `url`.
+    pub fn new(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        url: impl Into<SharedString>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            url: url.into(),
+            external_icon: true,
+        }
+    }
+
+    /// Shows or hides the trailing external-link icon (shown by default).
+    pub fn external_icon(mut self, show: bool) -> Self {
+        self.external_icon = show;
+        self
+    }
+}
+
+impl RenderOnce for Link {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme().clone();
+        let focus = crate::focus::own_handle(&self.id, window, cx);
+        let focused = focus.is_focused(window) && crate::focus::focus_visible(cx);
+        let url_click = self.url.clone();
+        let url_key = self.url.clone();
+
+        selector(div(), &self.id)
+            .id(self.id)
+            .track_focus(&focus)
+            .tab_stop(true)
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .rounded(theme.shape.radius_sm)
+            .px(px(2.))
+            .cursor_pointer()
+            .text_size(theme.typography.size_sm)
+            .text_color(theme.colors.accent_text)
+            .hover(|s| s.underline())
+            .when(focused, |el| {
+                el.border_1().border_color(theme.colors.focus_ring)
+            })
+            .on_click(move |_, _, cx| {
+                cx.open_url(&url_click);
+            })
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    cx.stop_propagation();
+                    cx.open_url(&url_key);
+                }
+            })
+            .child(self.label)
+            .when(self.external_icon, |el| {
+                el.child(
+                    Icon::new(IconName::ExternalLink)
+                        .size(px(12.))
+                        .color(theme.colors.accent_text),
+                )
+            })
     }
 }

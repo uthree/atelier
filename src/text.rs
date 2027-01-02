@@ -196,3 +196,39 @@ impl RenderOnce for Label {
         element
     }
 }
+
+/// Truncates `text` to at most `max_chars` Unicode scalar values, appending `…` when truncated.
+///
+/// Safe on multi-byte UTF-8 / CJK strings (never splits inside a UTF-8 codepoint).
+pub fn truncate_chars(text: &str, max_chars: usize) -> std::borrow::Cow<'_, str> {
+    if max_chars == 0 {
+        return std::borrow::Cow::Borrowed("");
+    }
+    let mut iter = text.char_indices();
+    if let Some((byte_idx, _)) = iter.nth(max_chars) {
+        let cut = text[..byte_idx]
+            .char_indices()
+            .next_back()
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+        let mut out = String::with_capacity(cut + 3);
+        out.push_str(&text[..cut]);
+        out.push('…');
+        std::borrow::Cow::Owned(out)
+    } else {
+        std::borrow::Cow::Borrowed(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncate_chars_preserves_utf8_boundaries() {
+        assert_eq!(truncate_chars("hello", 10), "hello");
+        assert_eq!(truncate_chars("日本語テキスト", 5), "日本語テ…");
+        assert_eq!(truncate_chars("日本語", 3), "日本語");
+        assert_eq!(truncate_chars("abc", 0), "");
+    }
+}

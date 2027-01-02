@@ -40,6 +40,153 @@ pub fn sort_dropped(paths: &[PathBuf], accepts: &[SharedString]) -> DroppedFiles
     dropped
 }
 
+/// Recursively expands dropped files and folders up to `max_depth` and `max_files`, skipping
+/// dotfiles/dot-directories and deduplicating by canonical path.
+pub fn collect_dropped_paths(
+    roots: &[PathBuf],
+    max_depth: usize,
+    max_files: usize,
+) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for root in roots {
+        collect_recursive(root, 0, max_depth, max_files, &mut seen, &mut out);
+        if out.len() >= max_files {
+            break;
+        }
+    }
+    out
+}
+
+fn is_hidden_name(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with('.'))
+}
+
+fn collect_recursive(
+    path: &Path,
+    depth: usize,
+    max_depth: usize,
+    max_files: usize,
+    seen: &mut std::collections::HashSet<PathBuf>,
+    out: &mut Vec<PathBuf>,
+) {
+    if out.len() >= max_files || is_hidden_name(path) {
+        return;
+    }
+    if path.is_dir() {
+        if depth >= max_depth {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return;
+        };
+        let mut children: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|entry| entry.path()))
+            .collect();
+        children.sort();
+        for child in children {
+            collect_recursive(&child, depth + 1, max_depth, max_files, seen, out);
+            if out.len() >= max_files {
+                break;
+            }
+        }
+    } else if path.is_file() {
+        let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        if seen.insert(canonical) {
+            out.push(path.to_path_buf());
+        }
+    }
+}
+
+/// Full-window translucent drop-feedback card shown while dragging files from the desktop.
+#[derive(IntoElement)]
+pub struct DropOverlay {
+    title: SharedString,
+    detail: Option<SharedString>,
+    accepted: bool,
+}
+
+impl DropOverlay {
+    /// Creates a drop feedback overlay with `title`.
+    pub fn new(title: impl Into<SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            detail: None,
+            accepted: true,
+        }
+    }
+
+    /// Secondary description line shown below the title.
+    pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
+        self.detail = Some(detail.into());
+        self
+    }
+
+    /// Sets whether the dragged files are accepted (`true`, accent border) or unsupported
+    /// (`false`, danger border).
+    pub fn accepted(mut self, accepted: bool) -> Self {
+        self.accepted = accepted;
+        self
+    }
+}
+
+impl RenderOnce for DropOverlay {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let border_color = if self.accepted {
+            theme.colors.accent
+        } else {
+            theme.colors.danger
+        };
+        let icon_name = if self.accepted {
+            crate::icon::IconName::Folder
+        } else {
+            crate::icon::IconName::Alert
+        };
+
+        div()
+            .absolute()
+            .inset_0()
+            .bg(theme.colors.scrim)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .px(px(24.))
+                    .py(px(18.))
+                    .rounded(theme.shape.radius_lg)
+                    .bg(theme.colors.overlay)
+                    .border_2()
+                    .border_color(border_color)
+                    .shadow(theme.elevation.high.clone())
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        crate::icon::Icon::new(icon_name)
+                            .size(px(24.))
+                            .color(border_color),
+                    )
+                    .child(
+                        Label::new(self.title)
+                            .size(TextSize::Medium)
+                            .color(TextColor::Default),
+                    )
+                    .when_some(self.detail, |el, detail| {
+                        el.child(
+                            Label::new(detail)
+                                .size(TextSize::Small)
+                                .color(TextColor::Muted),
+                        )
+                    }),
+            )
+    }
+}
+
 fn reads(path: &Path, accepts: &[SharedString]) -> bool {
     if accepts.is_empty() {
         return true;
